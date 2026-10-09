@@ -32,25 +32,31 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
     (user.user_metadata?.name as string) ||
     null;
 
+  const rawRole = (user.user_metadata?.role as string)?.toUpperCase();
+  const role = rawRole === "CANDIDATE" ? "CANDIDATE" : "HR";
+
   const existing = await prisma.user.findUnique({
     where: { authUserId: user.id },
   });
 
   if (existing) {
-    // If user has no avatarUrl or name yet, backfill from metadata
-    if ((avatarUrl && !existing.avatarUrl) || (name && !existing.name)) {
+    const updateData: Record<string, any> = {};
+    if (avatarUrl && !existing.avatarUrl) updateData.avatarUrl = avatarUrl;
+    if (name && !existing.name) updateData.name = name;
+    if (rawRole && (rawRole === "CANDIDATE" || rawRole === "HR") && existing.role !== rawRole) {
+      updateData.role = rawRole;
+    }
+
+    if (Object.keys(updateData).length > 0) {
       return prisma.user.update({
         where: { id: existing.id },
-        data: {
-          avatarUrl: existing.avatarUrl ?? avatarUrl,
-          name: existing.name ?? name,
-        },
+        data: updateData,
       });
     }
     return existing;
   }
 
-  // First sight of this auth user — create the mirror row once with avatarUrl.
+  // First sight of this auth user — create the mirror row once with avatarUrl and role.
   try {
     return await prisma.user.create({
       data: {
@@ -58,6 +64,7 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
         email: user.email ?? "",
         name: name ?? null,
         avatarUrl: avatarUrl ?? null,
+        role: role,
       },
     });
   } catch {

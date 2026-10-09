@@ -10,28 +10,28 @@ function getQualityMeta(quality: ConnectionQuality | undefined) {
     case ConnectionQuality.Excellent:
       return {
         label: "Excellent",
-        badgeColor: "bg-emerald-50 border-emerald-200 text-emerald-700",
+        badgeColor: "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300",
         dotColor: "bg-emerald-500",
         bars: 3,
       };
     case ConnectionQuality.Good:
       return {
         label: "Good",
-        badgeColor: "bg-emerald-50 border-emerald-200 text-emerald-700",
+        badgeColor: "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300",
         dotColor: "bg-emerald-500",
         bars: 2,
       };
     case ConnectionQuality.Poor:
       return {
         label: "Unstable",
-        badgeColor: "bg-amber-50 border-amber-200 text-amber-700",
+        badgeColor: "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300",
         dotColor: "bg-amber-500 animate-pulse",
         bars: 1,
       };
     case ConnectionQuality.Lost:
       return {
         label: "Disconnected",
-        badgeColor: "bg-red-50 border-red-200 text-red-700",
+        badgeColor: "bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300",
         dotColor: "bg-red-500",
         bars: 0,
       };
@@ -39,7 +39,7 @@ function getQualityMeta(quality: ConnectionQuality | undefined) {
     default:
       return {
         label: "Checking",
-        badgeColor: "bg-slate-100 border-slate-200 text-slate-600",
+        badgeColor: "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300",
         dotColor: "bg-slate-400",
         bars: 1,
       };
@@ -121,32 +121,32 @@ export function NetworkQualityBadge() {
       </div>
 
       {/* Candidate Network Pill */}
-      <div
-        className={`flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border text-[10px] sm:text-xs font-semibold shadow-2xs transition-all backdrop-blur-md ${
-          candidate ? candidateMeta.badgeColor : "bg-slate-50/90 border-slate-200 text-slate-500"
-        }`}
-        title={
-          candidate
-            ? `Candidate Network Quality: ${candidateMeta.label}`
-            : "Waiting for candidate to join"
-        }
-      >
-        <span
-          className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-            candidate ? candidateMeta.dotColor : "bg-slate-300"
-          }`}
-        />
-        {candidate ? (
+      {candidate ? (
+        <div
+          className={`flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg border text-[10px] sm:text-xs font-semibold shadow-2xs transition-all backdrop-blur-md ${candidateMeta.badgeColor}`}
+          title={`Candidate Network Quality: ${candidateMeta.label}`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${candidateMeta.dotColor}`} />
           <SignalBars count={candidateMeta.bars} />
-        ) : (
-          <Activity className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-slate-400" />
-        )}
-        <span className="text-[10px] sm:text-[11px]">
-          <span className="hidden sm:inline font-bold">Candidate: </span>
-          <span className="sm:hidden font-bold">Cand: </span>
-          {candidate ? candidateMeta.label : "Waiting…"}
-        </span>
-      </div>
+          <span className="text-[10px] sm:text-[11px]">
+            <span className="hidden sm:inline font-bold">Candidate: </span>
+            <span className="sm:hidden font-bold">Cand: </span>
+            {candidateMeta.label}
+          </span>
+        </div>
+      ) : (
+        <div
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold shadow-2xs transition-all backdrop-blur-md bg-slate-50/90 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
+          title="Waiting for candidate to join"
+        >
+          <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-slate-300" />
+          <Activity className="h-3 w-3 text-slate-400" />
+          <span className="text-[11px]">
+            <span className="font-bold">Candidate: </span>
+            Waiting…
+          </span>
+        </div>
+      )}
     </div>
   );
 }

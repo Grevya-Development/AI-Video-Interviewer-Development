@@ -10,8 +10,13 @@ export default async function JoinPage({
 }: {
   params: { token: string };
 }) {
-  const session = await prisma.session.findUnique({
-    where: { candidateToken: params.token },
+  const session = await prisma.session.findFirst({
+    where: {
+      OR: [
+        { candidateToken: params.token },
+        { id: params.token },
+      ],
+    },
     select: { id: true, jobTitle: true, candidateToken: true, status: true },
   });
 
@@ -19,7 +24,7 @@ export default async function JoinPage({
 
   if (session.status === "ENDED") {
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-slate-900 px-6 text-center text-white">
+      <div className="flex h-[calc(100dvh-56px)] flex-col items-center justify-center bg-slate-900 px-6 text-center text-white">
         <h1 className="text-2xl font-semibold">This interview has ended</h1>
         <p className="mt-2 text-slate-300">
           Thank you for your time. You may close this window.

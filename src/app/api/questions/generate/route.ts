@@ -22,20 +22,28 @@ export async function POST(req: Request) {
 
   const { jobTitle, jobDescription, count = 8 } = parsed.data;
 
-  const raw = await chatCompletion(
-    [
-      {
-        role: "system",
-        content:
-          "You are an expert interviewer. Generate a focused, role-specific interview question set from a job description. Mix behavioral, technical, and situational questions, ordered from warm-up to deep-dive. Respond with ONLY a JSON object of the form {\"questions\": [\"...\", \"...\"]} and nothing else.",
-      },
-      {
-        role: "user",
-        content: `Job title: ${jobTitle}\n\nJob description:\n${jobDescription}\n\nGenerate exactly ${count} interview questions tailored to this role. Each question should be a complete, standalone question.`,
-      },
-    ],
-    { temperature: 0.5, maxTokens: 900, json: true },
-  );
+  let raw: string;
+  try {
+    raw = await chatCompletion(
+      [
+        {
+          role: "system",
+          content:
+            "You are an expert interviewer. Generate a focused, role-specific interview question set from a job description. Mix behavioral, technical, and situational questions, ordered from warm-up to deep-dive. Respond with ONLY a JSON object of the form {\"questions\": [\"...\", \"...\"]} and nothing else.",
+        },
+        {
+          role: "user",
+          content: `Job title: ${jobTitle}\n\nJob description:\n${jobDescription}\n\nGenerate exactly ${count} interview questions tailored to this role. Each question should be a complete, standalone question.`,
+        },
+      ],
+      { temperature: 0.5, maxTokens: 900, json: true },
+    );
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err.message || "Failed to generate questions" },
+      { status: 502 },
+    );
+  }
 
   let questions: string[] = [];
   try {

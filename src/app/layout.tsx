@@ -23,8 +23,15 @@ export default async function RootLayout({
   const user = await getCurrentUser();
 
   return (
-    <html lang="en" className={`scroll-smooth ${inter.variable}`}>
-      <body className="font-sans antialiased min-h-screen flex flex-col bg-slate-50 text-slate-900 selection:bg-brand-100 selection:text-brand-900">
+    <html lang="en" suppressHydrationWarning className={`h-full scroll-smooth ${inter.variable}`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'){document.documentElement.classList.add('dark')}else{document.documentElement.classList.remove('dark')}}catch(e){}})();`,
+          }}
+        />
+      </head>
+      <body className="font-sans antialiased min-h-screen flex flex-col bg-[#FAF9F6] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 selection:bg-[#02A4EF]/25 selection:text-slate-900">
         <Navbar
           user={
             user
@@ -32,11 +39,12 @@ export default async function RootLayout({
                   email: user.email,
                   name: user.name,
                   avatarUrl: user.avatarUrl,
+                  role: user.role,
                 }
               : null
           }
         />
-        <div className="flex-1">{children}</div>
+        <div className="flex-1 flex flex-col min-h-0 w-full">{children}</div>
       </body>
     </html>
   );

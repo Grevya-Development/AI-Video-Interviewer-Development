@@ -42,20 +42,25 @@ export async function POST(
     .map((q) => `- ${q.text}`)
     .join("\n");
 
-  const content = await chatCompletion(
-    [
-      {
-        role: "system",
-        content:
-          "You are an expert interviewer's assistant. Given the recent exchange, propose ONE concise, probing follow-up question that digs deeper into the candidate's last answer. It must be a single question, under 25 words, specific to what they just said. Avoid repeating questions already asked. Respond with ONLY the question text, no preamble.",
-      },
-      {
-        role: "user",
-        content: `Role: ${session.jobTitle}\n\nJob description:\n${session.jobDescription}\n\nQuestions already covered:\n${askedQuestions || "(none yet)"}\n\nRecent exchange:\n${recent}\n\nFollow-up question:`,
-      },
-    ],
-    { temperature: 0.6, maxTokens: 80 },
-  );
+  let content = "";
+  try {
+    content = await chatCompletion(
+      [
+        {
+          role: "system",
+          content:
+            "You are an expert interviewer's assistant. Given the recent exchange, propose ONE concise, probing follow-up question that digs deeper into the candidate's last answer. It must be a single question, under 25 words, specific to what they just said. Avoid repeating questions already asked. Respond with ONLY the question text, no preamble.",
+        },
+        {
+          role: "user",
+          content: `Role: ${session.jobTitle}\n\nJob description:\n${session.jobDescription}\n\nQuestions already covered:\n${askedQuestions || "(none yet)"}\n\nRecent exchange:\n${recent}\n\nFollow-up question:`,
+        },
+      ],
+      { temperature: 0.6, maxTokens: 80 },
+    );
+  } catch (err) {
+    return NextResponse.json({ followup: null });
+  }
 
   const followup = content.replace(/^["']|["']$/g, "").trim();
   return NextResponse.json({ followup });

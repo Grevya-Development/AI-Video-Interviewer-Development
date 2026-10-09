@@ -36,6 +36,8 @@ export default async function InterviewPage({
       jobTitle={session.jobTitle}
       durationMinutes={session.durationMinutes}
       candidateToken={session.candidateToken}
+      userAvatarUrl={user.avatarUrl}
+      userName={user.name}
       questions={session.questions.map((q) => ({
         id: q.id,
         text: q.text,

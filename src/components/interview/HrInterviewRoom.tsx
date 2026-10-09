@@ -25,6 +25,7 @@ import {
   Square,
   Subtitles,
   ShieldAlert,
+  MoreVertical,
 } from "lucide-react";
 import { VideoGrid } from "./VideoGrid";
 import { QuestionSidebar } from "./QuestionSidebar";
@@ -32,6 +33,7 @@ import { TranscriptFeed } from "./TranscriptFeed";
 import { useChunkedTranscription } from "./useChunkedTranscription";
 import { useSilenceDetector } from "./useSilenceDetector";
 import { NetworkQualityBadge } from "./NetworkQualityBadge";
+import { MediaDeviceSelectButton } from "./MediaDeviceSelectButton";
 import type {
   QuestionDTO,
   TranscriptSegmentDTO,
@@ -45,6 +47,8 @@ interface Props {
   initialTranscript: TranscriptSegmentDTO[];
   durationMinutes: number | null;
   candidateToken: string;
+  userAvatarUrl?: string | null;
+  userName?: string | null;
 }
 
 function fmt(ms: number) {
@@ -63,6 +67,19 @@ export function HrInterviewRoom(props: Props) {
   const startEpochRef = useRef<number>(0);
   if (startEpochRef.current === 0) startEpochRef.current = Date.now();
 
+  // Prevent outer window scrolling and lock layout strictly to 100% single viewport
+  useEffect(() => {
+    const origHtmlOverflow = document.documentElement.style.overflow;
+    const origBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    window.scrollTo(0, 0);
+    return () => {
+      document.documentElement.style.overflow = origHtmlOverflow;
+      document.body.style.overflow = origBodyOverflow;
+    };
+  }, []);
+
   useEffect(() => {
     fetch("/api/livekit/token", {
       method: "POST",
@@ -79,15 +96,15 @@ export function HrInterviewRoom(props: Props) {
 
   if (error)
     return (
-      <div className="flex h-screen items-center justify-center text-red-600">
+      <div className="flex h-[calc(100dvh-3.5rem)] max-h-[calc(100dvh-3.5rem)] items-center justify-center bg-slate-50 dark:bg-[#0B0F17] text-red-600 dark:text-red-400">
         Could not join room: {error}
       </div>
     );
 
   if (!conn)
     return (
-      <div className="flex h-screen items-center justify-center text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-brand-600" /> Connecting to Google Meet room…
+      <div className="flex h-[calc(100dvh-3.5rem)] max-h-[calc(100dvh-3.5rem)] items-center justify-center bg-slate-50 dark:bg-[#0B0F17] text-slate-500 dark:text-slate-400">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-brand-600 dark:text-brand-400" /> Connecting to Grevya Interviewer…
       </div>
     );
 
@@ -98,7 +115,8 @@ export function HrInterviewRoom(props: Props) {
       connect
       audio
       video
-      className="h-[calc(100vh-57px)] w-full flex flex-col overflow-hidden bg-slate-50 select-none"
+      style={{ height: "calc(100dvh - 3.5rem)", minHeight: "calc(100dvh - 3.5rem)" }}
+      className="h-[calc(100dvh-3.5rem)] min-h-[calc(100dvh-3.5rem)] max-h-[calc(100dvh-3.5rem)] flex-1 w-full flex flex-col overflow-hidden bg-slate-50 dark:bg-[#0B0F17] select-none"
     >
       <RoomAudioRenderer />
       <HrPanelInner {...props} startEpoch={startEpochRef.current} />
@@ -113,6 +131,7 @@ function HrPanelInner({
   initialTranscript,
   durationMinutes,
   candidateToken,
+  userAvatarUrl,
   startEpoch,
 }: Props & { startEpoch: number }) {
   const router = useRouter();
@@ -120,10 +139,36 @@ function HrPanelInner({
 
   const room = useRoomContext();
 
+  // Sync avatarUrl into localParticipant metadata so it broadcasts to all participants in the meeting grid
+  useEffect(() => {
+    if (!localParticipant || !userAvatarUrl) return;
+    try {
+      const existing = localParticipant.metadata ? JSON.parse(localParticipant.metadata) : {};
+      if (existing.avatarUrl !== userAvatarUrl) {
+        localParticipant
+          .setMetadata(JSON.stringify({ ...existing, role: "HR", avatarUrl: userAvatarUrl }))
+          .catch(() => {});
+      }
+    } catch {
+      localParticipant
+        .setMetadata(JSON.stringify({ role: "HR", avatarUrl: userAvatarUrl }))
+        .catch(() => {});
+    }
+  }, [localParticipant, userAvatarUrl]);
+
   // Active side panel: null | "questions" | "transcript"
-  const [activeSidePanel, setActiveSidePanel] = useState<"questions" | "transcript" | null>("questions");
+  // Default to null on mobile so live video is unobstructed.
+  const [activeSidePanel, setActiveSidePanel] = useState<"questions" | "transcript" | null>(null);
+  const [showMobileMore, setShowMobileMore] = useState(false);
   const [followup, setFollowup] = useState<string | null>(null);
   const [followupLoading, setFollowupLoading] = useState(false);
+
+  // Automatically open questions sidebar on desktop screens only (>= 1024px)
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+      setActiveSidePanel("questions");
+    }
+  }, []);
 
   // Proctoring Alert State (Fullscreen & Screenshare monitoring)
   const [proctoringAlert, setProctoringAlert] = useState<{
@@ -217,7 +262,7 @@ function HrPanelInner({
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showFlagModal, setShowFlagModal] = useState(false);
   const [flagNote, setFlagNote] = useState("");
-  const [showCaptions, setShowCaptions] = useState(true);
+  const [showCaptions, setShowCaptions] = useState(false);
 
   // Screen share loading
   const [screenLoading, setScreenLoading] = useState(false);
@@ -332,14 +377,29 @@ function HrPanelInner({
   };
 
   return (
-    <div className="flex-1 h-full min-h-0 flex flex-col bg-slate-50 overflow-hidden relative select-none">
+    <div
+      style={{ height: "calc(100dvh - 3.5rem)", minHeight: "calc(100dvh - 3.5rem)" }}
+      className="flex-1 h-full min-h-[calc(100dvh-3.5rem)] w-full flex flex-col justify-between bg-slate-50 dark:bg-[#0B0F17] overflow-hidden relative select-none"
+    >
       {/* ================= 1. MAIN GOOGLE MEET CANVAS & SIDE PANEL ================= */}
-      <div className="flex-1 min-h-0 flex overflow-hidden relative p-3 gap-3">
+      <div className="flex-1 min-h-0 h-full w-full flex overflow-hidden relative p-1.5 sm:p-2.5 gap-2 sm:gap-2.5">
         {/* Left/Center: Video Canvas (Fills 100% when side panel is closed) */}
-        <div className="flex-1 min-h-0 min-w-0 flex flex-col relative rounded-2xl overflow-hidden shadow-xs border border-slate-200/90 bg-white">
-          {/* Network Health Status Indicator (HR Only) */}
-          <div className="absolute top-3.5 left-3.5 z-30 pointer-events-auto">
+        <div className="flex-1 min-h-0 min-w-0 h-full flex flex-col relative rounded-2xl overflow-hidden shadow-xs border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-950">
+          {/* Network Health Status Indicator (HR Only) & Floating Mobile Clock */}
+          <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-30 pointer-events-auto flex items-center gap-2">
             <NetworkQualityBadge />
+
+            {/* Live Clock Pill (Mobile only, keeps bottom bar clean) */}
+            <div className="flex sm:hidden items-center gap-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 px-2.5 py-1 rounded-full shadow-2xs">
+              <Clock className={`h-3 w-3 ${overtime ? "text-red-500" : "text-slate-500"}`} />
+              <span
+                className={`font-mono text-xs font-bold tabular-nums ${
+                  overtime ? "text-red-600" : "text-slate-700 dark:text-slate-200"
+                }`}
+              >
+                {display}
+              </span>
+            </div>
           </div>
 
           <VideoGrid />
@@ -373,11 +433,7 @@ function HrPanelInner({
                     <h4 className="text-xs font-bold uppercase tracking-wider">
                       {proctoringAlert.active
                         ? proctoringAlert.type === "FULLSCREEN"
-                          ? "Full Screen Exited"
-                          : "Screen Share Stopped"
-                        : proctoringAlert.type === "FULLSCREEN"
-                        ? "Full Screen Restored"
-                        : "Screen Share Restored"}
+                        : "Screen Share Stopped"}
                     </h4>
                     <button
                       type="button"
@@ -426,6 +482,7 @@ function HrPanelInner({
                 sessionId={sessionId}
                 initial={initialTranscript}
                 jobTitle={jobTitle}
+                onClose={() => setShowCaptions(false)}
               />
             </div>
           )}
@@ -436,24 +493,27 @@ function HrPanelInner({
           <>
             {/* Mobile Backdrop Overlay */}
             <div
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 md:hidden"
+              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 md:hidden animate-in fade-in duration-200"
               onClick={() => setActiveSidePanel(null)}
             />
 
-            <aside className="fixed inset-y-0 right-0 z-40 w-full sm:w-96 md:static md:w-80 lg:w-96 md:shrink-0 h-full bg-white md:rounded-2xl border-l md:border border-slate-200/90 shadow-xl md:shadow-sm flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
+            <aside className="fixed inset-x-0 bottom-0 max-h-[85vh] sm:max-h-full sm:inset-y-0 sm:right-0 sm:left-auto z-40 w-full sm:w-96 md:static md:w-80 lg:w-96 md:shrink-0 h-full bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-none md:rounded-2xl border-t sm:border-t-0 sm:border-l md:border border-slate-200/90 dark:border-slate-800 shadow-2xl md:shadow-sm flex flex-col overflow-hidden animate-in slide-in-from-bottom sm:slide-in-from-right duration-200">
+              {/* Mobile Drag Indicator Bar */}
+              <div className="w-12 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-2.5 mb-1 sm:hidden shrink-0" />
+
               {/* Drawer Header Tabs */}
-              <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/80 px-3 py-2.5 sm:py-2">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 px-3 py-2.5 sm:py-2 shrink-0">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setActiveSidePanel("questions")}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                       activeSidePanel === "questions"
-                        ? "bg-white text-brand-700 shadow-xs border border-slate-200"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-white dark:bg-slate-800 text-brand-700 dark:text-brand-300 shadow-xs border border-slate-200 dark:border-slate-700"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
-                    <HelpCircle className="h-3.5 w-3.5 text-brand-600" />
+                    <HelpCircle className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                     <span>Questions ({questions.length})</span>
                   </button>
 
@@ -462,11 +522,11 @@ function HrPanelInner({
                     onClick={() => setActiveSidePanel("transcript")}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                       activeSidePanel === "transcript"
-                        ? "bg-white text-brand-700 shadow-xs border border-slate-200"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "bg-white dark:bg-slate-800 text-brand-700 dark:text-brand-300 shadow-xs border border-slate-200 dark:border-slate-700"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
-                    <FileText className="h-3.5 w-3.5 text-brand-600" />
+                    <FileText className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
                     <span>Transcript</span>
                   </button>
                 </div>
@@ -474,15 +534,16 @@ function HrPanelInner({
                 <button
                   type="button"
                   onClick={() => setActiveSidePanel(null)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white bg-slate-200/60 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                   title="Close side panel"
                 >
                   <X className="h-4 w-4" />
+                  <span className="sm:hidden">Close</span>
                 </button>
               </div>
 
               {/* Drawer Body */}
-              <div className="flex-1 overflow-hidden min-h-0">
+              <div className="flex-1 overflow-y-auto min-h-0">
                 {activeSidePanel === "questions" ? (
                   <QuestionSidebar
                     initial={questions}
@@ -506,18 +567,18 @@ function HrPanelInner({
       </div>
 
       {/* ================= 2. THE ICONIC GOOGLE MEET BOTTOM CONTROL BAR ================= */}
-      <footer className="h-16 sm:h-20 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 sm:px-6 flex items-center justify-between shrink-0 z-30 shadow-xs gap-1 sm:gap-3">
+      <footer className="h-14 sm:h-16 shrink-0 mt-auto bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-center sm:justify-between z-30 shadow-xs gap-2 sm:gap-3">
         {/* Left Side: Meeting details & Live Timer */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-          <span className="hidden lg:inline-block text-xs font-bold text-slate-800 max-w-[160px] truncate bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
+        <div className="hidden sm:flex items-center gap-1.5 sm:gap-3 min-w-0">
+          <span className="hidden lg:inline-block text-xs font-bold text-slate-800 dark:text-slate-200 max-w-[160px] truncate bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-md">
             {jobTitle}
           </span>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-50 border border-slate-200 px-2 py-1 sm:px-2.5 rounded-md shadow-2xs">
-            <Clock className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${overtime ? "text-red-500" : "text-slate-500"}`} />
+          <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 px-2 py-1 sm:px-2.5 rounded-md shadow-2xs">
+            <Clock className={`h-3 w-3 sm:h-3.5 sm:w-3.5 ${overtime ? "text-red-500" : "text-slate-500 dark:text-slate-400"}`} />
             <span
               className={`font-mono text-[11px] sm:text-xs font-bold tabular-nums ${
-                overtime ? "text-red-600" : "text-slate-700"
+                overtime ? "text-red-600 dark:text-red-400" : "text-slate-700 dark:text-slate-200"
               }`}
             >
               {display}
@@ -526,11 +587,11 @@ function HrPanelInner({
 
           <button
             onClick={copyLink}
-            className="hidden sm:flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-brand-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md transition-colors"
+            className="hidden sm:flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 bg-slate-50 dark:bg-slate-800/90 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-md transition-colors"
             title="Copy candidate invite link"
           >
             {copied ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
+              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
@@ -538,74 +599,89 @@ function HrPanelInner({
           </button>
         </div>
 
-        {/* Center: Google Meet Iconic Round Action Buttons */}
-        <div className="flex items-center gap-1.5 sm:gap-3">
-          {/* Microphone */}
+        {/* Center: Action Buttons */}
+        <div className="flex items-center justify-center gap-2 sm:gap-3 mx-auto sm:mx-0">
+          {/* Microphone with Device Selector Arrow */}
+          <MediaDeviceSelectButton
+            kind="audioinput"
+            enabled={micOn}
+            onToggle={() => localParticipant?.setMicrophoneEnabled(!micOn)}
+          />
+
+          {/* Camera with Device Selector Arrow */}
+          <MediaDeviceSelectButton
+            kind="videoinput"
+            enabled={camOn}
+            onToggle={() => localParticipant?.setCameraEnabled(!camOn)}
+          />
+
+          {/* Mobile Questions Quick Button */}
           <button
-            onClick={() => localParticipant?.setMicrophoneEnabled(!micOn)}
-            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
-              micOn
-                ? "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300/80"
-                : "bg-red-500 hover:bg-red-600 text-white ring-2 ring-red-300/60"
+            type="button"
+            onClick={() => setActiveSidePanel(activeSidePanel === "questions" ? null : "questions")}
+            className={`flex sm:hidden h-10 w-10 items-center justify-center rounded-full transition-all duration-200 shadow-sm relative shrink-0 ${
+              activeSidePanel === "questions"
+                ? "bg-brand-600 text-white shadow-brand-500/30"
+                : "bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800"
             }`}
-            title={micOn ? "Turn off microphone" : "Turn on microphone"}
+            title="Interview questions"
           >
-            {micOn ? <Mic className="h-4.5 w-4.5 sm:h-5 sm:w-5" /> : <MicOff className="h-4.5 w-4.5 sm:h-5 sm:w-5" />}
+            <HelpCircle className="h-4.5 w-4.5" />
+            <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-brand-700 text-[10px] font-bold text-white ring-1 ring-white">
+              {questions.length}
+            </span>
           </button>
 
-          {/* Camera */}
-          <button
-            onClick={() => localParticipant?.setCameraEnabled(!camOn)}
-            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
-              camOn
-                ? "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300/80"
-                : "bg-red-500 hover:bg-red-600 text-white ring-2 ring-red-300/60"
-            }`}
-            title={camOn ? "Turn off camera" : "Turn on camera"}
-          >
-            {camOn ? <VideoIcon className="h-4.5 w-4.5 sm:h-5 sm:w-5" /> : <VideoOff className="h-4.5 w-4.5 sm:h-5 sm:w-5" />}
-          </button>
-
-          {/* Captions CC Toggle */}
+          {/* Captions CC Toggle (Desktop) */}
           <button
             onClick={() => setShowCaptions(!showCaptions)}
-            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
+            className={`hidden sm:flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
               showCaptions
-                ? "bg-blue-50 text-blue-600 border border-blue-300 ring-2 ring-blue-500/20"
-                : "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300/80"
+                ? "bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-700 ring-2 ring-blue-500/20"
+                : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300/80 dark:border-slate-700"
             }`}
             title={showCaptions ? "Turn off live captions" : "Turn on live captions"}
           >
             <Subtitles className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
           </button>
 
-          {/* Screen Share */}
+          {/* Screen Share (Desktop) */}
           <button
             onClick={toggleScreenShare}
             disabled={screenLoading}
-            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
+            className={`hidden sm:flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
               screenOn
                 ? "bg-blue-600 text-white hover:bg-blue-700 ring-2 ring-blue-400"
-                : "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300/80"
+                : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300/80 dark:border-slate-700"
             }`}
             title={screenOn ? "Stop presenting screen" : "Present now (Screen Share)"}
           >
             {screenOn ? <ScreenShareOff className="h-4.5 w-4.5 sm:h-5 sm:w-5" /> : <ScreenShare className="h-4.5 w-4.5 sm:h-5 sm:w-5" />}
           </button>
 
-          {/* Flag Moment */}
+          {/* Flag Moment (Desktop) */}
           <button
             onClick={() => setShowFlagModal(true)}
-            className="flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-slate-100 hover:bg-amber-50 hover:text-amber-600 text-slate-700 border border-slate-300/80 shadow-sm transition-all duration-200"
+            className="hidden sm:flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/50 hover:text-amber-600 dark:hover:text-amber-400 text-slate-700 dark:text-slate-200 border border-slate-300/80 dark:border-slate-700 shadow-sm transition-all duration-200"
             title="Flag important moment for evaluation"
           >
-            <Flag className="h-4.5 w-4.5 sm:h-5 sm:w-5 text-amber-500" />
+            <Flag className="h-4 w-4 sm:h-5 sm:w-5 text-amber-500" />
+          </button>
+
+          {/* Mobile "More" Menu Button (3 dots) */}
+          <button
+            type="button"
+            onClick={() => setShowMobileMore(true)}
+            className="flex sm:hidden h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300/80 dark:border-slate-700 shadow-sm transition-colors shrink-0"
+            title="More options"
+          >
+            <MoreVertical className="h-4.5 w-4.5" />
           </button>
 
           {/* End Call / Leave */}
           <button
             onClick={() => setShowConfirmModal(true)}
-            className="flex items-center gap-1.5 h-10 px-3 sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-700 text-white font-semibold text-xs transition-all shadow-md active:scale-95 ml-1 sm:ml-2"
+            className="flex items-center justify-center gap-1.5 h-10 w-10 sm:h-12 sm:w-auto sm:px-5 rounded-full bg-red-600 hover:bg-red-700 text-white font-semibold text-xs transition-all shadow-md active:scale-95 shrink-0"
             title="End Interview & Evaluate"
           >
             <PhoneOff className="h-4 w-4" />
@@ -613,22 +689,22 @@ function HrPanelInner({
           </button>
         </div>
 
-        {/* Right Side: Google Meet Drawer Controls */}
-        <div className="flex items-center gap-1 sm:gap-2">
+        {/* Right Side: Google Meet Drawer Controls (Desktop only) */}
+        <div className="hidden sm:flex items-center gap-1 sm:gap-2">
           {/* Questions & AI followups */}
           <button
             type="button"
             onClick={() =>
               setActiveSidePanel(activeSidePanel === "questions" ? null : "questions")
             }
-            className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
               activeSidePanel === "questions"
-                ? "bg-brand-50 text-brand-700 border border-brand-300 ring-2 ring-brand-500/20 shadow-sm"
-                : "bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200"
+                ? "bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-300 dark:border-brand-700 ring-2 ring-brand-500/20 shadow-sm"
+                : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
             }`}
             title="Open interview questions & AI follow-up suggestions"
           >
-            <HelpCircle className="h-4 w-4 text-brand-600" />
+            <HelpCircle className="h-4 w-4 text-brand-600 dark:text-brand-400" />
             <span className="hidden lg:inline">Questions</span>
             <span className="rounded-full bg-brand-600 text-white px-1.5 py-0.2 text-[10px] font-bold">
               {questions.length}
@@ -641,18 +717,118 @@ function HrPanelInner({
             onClick={() =>
               setActiveSidePanel(activeSidePanel === "transcript" ? null : "transcript")
             }
-            className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-2xs ${
               activeSidePanel === "transcript"
-                ? "bg-brand-50 text-brand-700 border border-brand-300 ring-2 ring-brand-500/20 shadow-sm"
-                : "bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200"
+                ? "bg-brand-50 dark:bg-brand-950/60 text-brand-700 dark:text-brand-300 border border-brand-300 dark:border-brand-700 ring-2 ring-brand-500/20 shadow-sm"
+                : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
             }`}
             title="Open live interview transcript drawer"
           >
-            <FileText className="h-4 w-4 text-slate-600" />
+            <FileText className="h-4 w-4 text-slate-600 dark:text-slate-300" />
             <span className="hidden lg:inline">Transcript</span>
           </button>
         </div>
       </footer>
+
+      {/* Mobile More Options Bottom Sheet */}
+      {showMobileMore && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:hidden animate-in fade-in duration-200"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowMobileMore(false);
+          }}
+        >
+          <div className="w-full bg-white dark:bg-slate-900 rounded-t-3xl p-5 shadow-2xl border-t border-slate-200 dark:border-slate-800 animate-in slide-in-from-bottom duration-200">
+            <div className="w-12 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-4" />
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Meeting Options</h3>
+              <button
+                type="button"
+                onClick={() => setShowMobileMore(false)}
+                className="p-1 rounded-lg text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 mb-4">
+              {/* Flag Moment */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMore(false);
+                  setShowFlagModal(true);
+                }}
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-left text-xs font-semibold hover:bg-amber-100/70 dark:hover:bg-amber-900/50"
+              >
+                <Flag className="h-4 w-4 text-amber-500 shrink-0" />
+                <span>Flag Moment</span>
+              </button>
+
+              {/* Transcript */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMore(false);
+                  setActiveSidePanel("transcript");
+                }}
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-left text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                <FileText className="h-4 w-4 text-brand-600 dark:text-brand-400 shrink-0" />
+                <span>Live Transcript</span>
+              </button>
+
+              {/* Captions CC */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCaptions(!showCaptions);
+                  setShowMobileMore(false);
+                }}
+                className={`flex items-center gap-2.5 p-3 rounded-xl border text-left text-xs font-semibold ${
+                  showCaptions
+                    ? "bg-blue-50 dark:bg-blue-950/50 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
+                    : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                }`}
+              >
+                <Subtitles className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span>{showCaptions ? "Captions On" : "Turn On Captions"}</span>
+              </button>
+
+              {/* Screen Share */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMore(false);
+                  toggleScreenShare();
+                }}
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-left text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                <ScreenShare className="h-4 w-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span>{screenOn ? "Stop Share" : "Share Screen"}</span>
+              </button>
+
+              {/* Copy Invite Link */}
+              <button
+                type="button"
+                onClick={() => {
+                  copyLink();
+                  setShowMobileMore(false);
+                }}
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-left text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-700"
+              >
+                <Copy className="h-4 w-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                <span>{copied ? "Link Copied!" : "Copy Invite Link"}</span>
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <span className="truncate max-w-[200px] font-medium">{jobTitle}</span>
+              <span className="font-mono">{display}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Flag Modal */}
       {showFlagModal && (
@@ -664,16 +840,16 @@ function HrPanelInner({
             }
           }}
         >
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-200">
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
                 <Flag className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   Flag Moment at {fmt(elapsed)}
                 </h3>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   Bookmark this timestamp to review during candidate scoring.
                 </p>
                 <input
@@ -719,19 +895,19 @@ function HrPanelInner({
             }
           }}
         >
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-200">
             <div className="flex items-start gap-4">
-              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400">
                 <PhoneOff className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                   End Interview & Evaluate?
                 </h3>
-                <p className="mt-2 text-sm text-slate-600">
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                   Are you sure you want to end this interview session?
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   The call will end, and you will proceed to the evaluation page to review transcripts, notes, and AI analysis.
                 </p>
                 <div className="mt-5 flex items-center justify-end gap-2">

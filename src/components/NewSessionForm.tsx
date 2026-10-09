@@ -4,12 +4,26 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Loader2, Sparkles } from "lucide-react";
 
-export function NewSessionForm() {
+interface NewSessionFormProps {
+  initialJobTitle?: string;
+  initialJobDescription?: string;
+  initialDuration?: string;
+  initialQuestions?: string[];
+}
+
+export function NewSessionForm({
+  initialJobTitle = "",
+  initialJobDescription = "",
+  initialDuration = "",
+  initialQuestions,
+}: NewSessionFormProps = {}) {
   const router = useRouter();
-  const [jobTitle, setJobTitle] = useState("");
-  const [jobDescription, setJobDescription] = useState("");
-  const [duration, setDuration] = useState<string>("");
-  const [questions, setQuestions] = useState<string[]>([""]);
+  const [jobTitle, setJobTitle] = useState(initialJobTitle);
+  const [jobDescription, setJobDescription] = useState(initialJobDescription);
+  const [duration, setDuration] = useState<string>(initialDuration);
+  const [questions, setQuestions] = useState<string[]>(
+    initialQuestions && initialQuestions.length > 0 ? initialQuestions : [""]
+  );
   const [submitting, setSubmitting] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,11 +44,11 @@ export function NewSessionForm() {
           jobDescription: jobDescription.trim(),
         }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "Could not generate questions");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        throw new Error(data?.error ?? "Could not generate questions");
       }
-      const { questions: generated } = await res.json();
+      const generated = data.questions ?? [];
       // Merge: keep any manually-typed questions, append generated ones.
       setQuestions((prev) => {
         const manual = prev.map((q) => q.trim()).filter(Boolean);
@@ -77,12 +91,11 @@ export function NewSessionForm() {
           questions: cleaned,
         }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? "Failed to create session");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.session) {
+        throw new Error(data?.error ?? "Failed to create session");
       }
-      const { session } = await res.json();
-      router.push(`/interview/${session.id}`);
+      router.push(`/interview/${data.session.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setSubmitting(false);

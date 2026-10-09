@@ -91,87 +91,121 @@ export async function POST(
   _req: Request,
   { params }: { params: { id: string } },
 ) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const session = await prisma.session.findFirst({
-    where: { id: params.id, ownerId: user.id },
-    include: {
-      questions: { orderBy: { order: "asc" } },
-      transcript: { orderBy: { startMs: "asc" } },
-      flags: { orderBy: { timestampMs: "asc" } },
-    },
-  });
-  if (!session)
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const prompt = buildPrompt(session);
-
-  const raw = await chatCompletion(
-    [
-      {
-        role: "system",
-        content:
-          "You are a rigorous, unbiased hiring evaluator. You always respond with valid JSON only.",
-      },
-      { role: "user", content: prompt },
-    ],
-    { temperature: 0.2, maxTokens: 2500, json: true },
-  );
-
-  let parsed: EvaluationPayload;
   try {
-    parsed = JSON.parse(raw);
-  } catch {
+    const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const session = await prisma.session.findFirst({
+      where: { id: params.id, ownerId: user.id },
+      include: {
+        questions: { orderBy: { order: "asc" } },
+        transcript: { orderBy: { startMs: "asc" } },
+        flags: { orderBy: { timestampMs: "asc" } },
+      },
+    });
+    if (!session) {
+      return NextResponse.json({ error: "Interview session not found" }, { status: 404 });
+    }
+
+    if (!session.transcript || session.transcript.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "No interview transcript was captured for this session. AI analysis requires candidate responses to evaluate. You can review and score the candidate manually on the right.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const prompt = buildPrompt(session);
+
+    let raw: string;
+    try {
+      raw = await chatCompletion(
+        [
+          {
+            role: "system",
+            content:
+              "You are a rigorous, unbiased hiring evaluator. You always respond with valid JSON only.",
+          },
+          { role: "user", content: prompt },
+        ],
+        { temperature: 0.2, maxTokens: 2500, json: true },
+      );
+    } catch (llmErr: any) {
+      console.error("AI Evaluation LLM error:", llmErr);
+      let errMsg = llmErr.message || "Failed to communicate with AI evaluation service.";
+      if (errMsg.includes("401") || errMsg.includes("Invalid API Key")) {
+        errMsg =
+          "AI service authentication failed (Invalid API Key). Please check LLM_API_KEY in your server environment.";
+      } else if (errMsg.includes("429")) {
+        errMsg = "AI service rate limit exceeded. Please wait a moment and try again.";
+      } else if (errMsg.includes("model_not_found")) {
+        errMsg = "AI model not found. Please check LLM_MODEL in your server environment.";
+      }
+      return NextResponse.json({ error: errMsg }, { status: 502 });
+    }
+
+    let parsed: EvaluationPayload;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return NextResponse.json(
+        { error: "Model returned invalid format. Please try again.", raw },
+        { status: 502 },
+      );
+    }
+
+    const evaluation = await prisma.evaluationResult.upsert({
+      where: { sessionId: session.id },
+      create: {
+        sessionId: session.id,
+        decision: parsed.decision,
+        overallScore: clampScore(parsed.overall_score),
+        dimensionScores: asJson(parsed.dimension_scores),
+        hireRationale: parsed.hire_rationale,
+        strengths: parsed.strengths ?? [],
+        gaps: parsed.gaps ?? [],
+        candidateFeedback: parsed.candidate_feedback,
+        improvementSuggestions: parsed.improvement_suggestions ?? [],
+        rawModelOutput: asJson(parsed),
+        model: LLM_MODEL,
+      },
+      update: {
+        decision: parsed.decision,
+        overallScore: clampScore(parsed.overall_score),
+        dimensionScores: asJson(parsed.dimension_scores),
+        hireRationale: parsed.hire_rationale,
+        strengths: parsed.strengths ?? [],
+        gaps: parsed.gaps ?? [],
+        candidateFeedback: parsed.candidate_feedback,
+        improvementSuggestions: parsed.improvement_suggestions ?? [],
+        rawModelOutput: asJson(parsed),
+        model: LLM_MODEL,
+      },
+    });
+
+    // Mark the session ended if it wasn't already.
+    if (session.status !== "ENDED") {
+      await prisma.session.update({
+        where: { id: session.id },
+        data: { status: "ENDED", endedAt: session.endedAt ?? new Date() },
+      });
+    }
+
+    revalidatePath("/dashboard");
+
+    return NextResponse.json({
+      evaluation,
+      reportUrl: `/r/${session.reportToken}`,
+    });
+  } catch (err: any) {
+    console.error("Evaluation POST uncaught error:", err);
     return NextResponse.json(
-      { error: "Model did not return valid JSON", raw },
-      { status: 502 },
+      { error: err.message || "An unexpected error occurred during evaluation." },
+      { status: 500 }
     );
   }
-
-  const evaluation = await prisma.evaluationResult.upsert({
-    where: { sessionId: session.id },
-    create: {
-      sessionId: session.id,
-      decision: parsed.decision,
-      overallScore: clampScore(parsed.overall_score),
-      dimensionScores: asJson(parsed.dimension_scores),
-      hireRationale: parsed.hire_rationale,
-      strengths: parsed.strengths ?? [],
-      gaps: parsed.gaps ?? [],
-      candidateFeedback: parsed.candidate_feedback,
-      improvementSuggestions: parsed.improvement_suggestions ?? [],
-      rawModelOutput: asJson(parsed),
-      model: LLM_MODEL,
-    },
-    update: {
-      decision: parsed.decision,
-      overallScore: clampScore(parsed.overall_score),
-      dimensionScores: asJson(parsed.dimension_scores),
-      hireRationale: parsed.hire_rationale,
-      strengths: parsed.strengths ?? [],
-      gaps: parsed.gaps ?? [],
-      candidateFeedback: parsed.candidate_feedback,
-      improvementSuggestions: parsed.improvement_suggestions ?? [],
-      rawModelOutput: asJson(parsed),
-      model: LLM_MODEL,
-    },
-  });
-
-  // Mark the session ended if it wasn't already.
-  if (session.status !== "ENDED") {
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { status: "ENDED", endedAt: session.endedAt ?? new Date() },
-    });
-  }
-
-  revalidatePath("/dashboard");
-
-  return NextResponse.json({
-    evaluation,
-    reportUrl: `/r/${session.reportToken}`,
-  });
 }
 
 // PUT /api/sessions/:id/evaluate — save custom/manual HR evaluation.
@@ -179,74 +213,83 @@ export async function PUT(
   req: Request,
   { params }: { params: { id: string } },
 ) {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const session = await prisma.session.findFirst({
-    where: { id: params.id, ownerId: user.id },
-  });
-  if (!session)
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const body = await req.json();
-  const {
-    decision,
-    overallScore,
-    hireRationale,
-    strengths,
-    gaps,
-    candidateFeedback,
-    dimensionScores,
-    improvementSuggestions,
-  } = body;
-
-  const validDecision = ["HIRE", "HOLD", "REJECT"].includes(decision)
-    ? decision
-    : "HOLD";
-
-  const evaluation = await prisma.evaluationResult.upsert({
-    where: { sessionId: session.id },
-    create: {
-      sessionId: session.id,
-      decision: validDecision,
-      overallScore: clampScore(overallScore),
-      dimensionScores: asJson(dimensionScores || {}),
-      hireRationale: hireRationale || "",
-      strengths: Array.isArray(strengths) ? strengths : [],
-      gaps: Array.isArray(gaps) ? gaps : [],
-      candidateFeedback: candidateFeedback || "",
-      improvementSuggestions: Array.isArray(improvementSuggestions)
-        ? improvementSuggestions
-        : [],
-      model: "HR Manual Evaluation",
-    },
-    update: {
-      decision: validDecision,
-      overallScore: clampScore(overallScore),
-      ...(dimensionScores ? { dimensionScores: asJson(dimensionScores) } : {}),
-      hireRationale: hireRationale || "",
-      strengths: Array.isArray(strengths) ? strengths : [],
-      gaps: Array.isArray(gaps) ? gaps : [],
-      candidateFeedback: candidateFeedback || "",
-      ...(improvementSuggestions
-        ? { improvementSuggestions: Array.isArray(improvementSuggestions) ? improvementSuggestions : [] }
-        : {}),
-    },
-  });
-
-  if (session.status !== "ENDED") {
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { status: "ENDED", endedAt: session.endedAt ?? new Date() },
+    const session = await prisma.session.findFirst({
+      where: { id: params.id, ownerId: user.id },
     });
+    if (!session) {
+      return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    }
+
+    const body = await req.json();
+    const {
+      decision,
+      overallScore,
+      hireRationale,
+      strengths,
+      gaps,
+      candidateFeedback,
+      dimensionScores,
+      improvementSuggestions,
+    } = body;
+
+    const validDecision = ["HIRE", "HOLD", "REJECT"].includes(decision)
+      ? decision
+      : "HOLD";
+
+    const evaluation = await prisma.evaluationResult.upsert({
+      where: { sessionId: session.id },
+      create: {
+        sessionId: session.id,
+        decision: validDecision,
+        overallScore: clampScore(overallScore),
+        dimensionScores: asJson(dimensionScores || {}),
+        hireRationale: hireRationale || "",
+        strengths: Array.isArray(strengths) ? strengths : [],
+        gaps: Array.isArray(gaps) ? gaps : [],
+        candidateFeedback: candidateFeedback || "",
+        improvementSuggestions: Array.isArray(improvementSuggestions)
+          ? improvementSuggestions
+          : [],
+        model: "HR Manual Evaluation",
+      },
+      update: {
+        decision: validDecision,
+        overallScore: clampScore(overallScore),
+        ...(dimensionScores ? { dimensionScores: asJson(dimensionScores) } : {}),
+        hireRationale: hireRationale || "",
+        strengths: Array.isArray(strengths) ? strengths : [],
+        gaps: Array.isArray(gaps) ? gaps : [],
+        candidateFeedback: candidateFeedback || "",
+        ...(improvementSuggestions
+          ? { improvementSuggestions: Array.isArray(improvementSuggestions) ? improvementSuggestions : [] }
+          : {}),
+      },
+    });
+
+    if (session.status !== "ENDED") {
+      await prisma.session.update({
+        where: { id: session.id },
+        data: { status: "ENDED", endedAt: session.endedAt ?? new Date() },
+      });
+    }
+
+    revalidatePath("/dashboard");
+
+    return NextResponse.json({
+      evaluation,
+      reportUrl: `/r/${session.reportToken}`,
+    });
+  } catch (err: any) {
+    console.error("Evaluation PUT uncaught error:", err);
+    return NextResponse.json(
+      { error: err.message || "Failed to save evaluation." },
+      { status: 500 }
+    );
   }
-
-  revalidatePath("/dashboard");
-
-  return NextResponse.json({
-    evaluation,
-    reportUrl: `/r/${session.reportToken}`,
-  });
 }
 
 function clampScore(n: number) {

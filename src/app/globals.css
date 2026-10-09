@@ -3,38 +3,188 @@
 @tailwind utilities;
 
 :root {
-  --background: 248 250 252;
-  --foreground: 15 23 42;
+  --background: 250 249 246; /* Grevya warm linen #FAF9F6 */
+  --foreground: 26 26 26;    /* Grevya charcoal #1A1A1A */
+  --border: 232 228 221;     /* Grevya border #E8E4DD */
+}
+
+html.dark {
+  color-scheme: dark;
+  --background: 11 15 23;    /* Grevya midnight #0B0F17 */
+  --foreground: 241 245 249; /* Slate 100 #F1F5F9 */
+  --border: 30 41 59;        /* Slate 800 #1E293B */
 }
 
 html,
 body {
-  background: rgb(var(--background));
-  color: rgb(var(--foreground));
+  background-color: #FAF9F6;
+  color: #1A1A1A;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+html.dark,
+html.dark body {
+  background-color: #0B0F17;
+  color: #F1F5F9;
+}
+
+::selection {
+  background: rgba(2, 164, 239, 0.35);
+  color: inherit;
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-all duration-150 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98];
   }
   .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700;
+    @apply btn bg-slate-900 text-white hover:bg-black dark:bg-[#02A4EF] dark:hover:bg-[#0188C8] dark:text-white shadow-sm;
   }
   .btn-secondary {
-    @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50;
+    @apply btn border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 text-slate-800 dark:text-slate-100 hover:bg-[#F4F0E8] dark:hover:bg-slate-800 shadow-sm;
   }
   .btn-ghost {
-    @apply btn text-slate-600 hover:bg-slate-100;
+    @apply btn text-slate-700 dark:text-slate-200 hover:bg-[#F4F0E8] dark:hover:bg-slate-800/80;
   }
   .input {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+    @apply w-full rounded-xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 text-slate-900 dark:text-slate-100 placeholder:text-stone-400 dark:placeholder:text-slate-500 px-3.5 py-2.5 text-sm outline-none transition focus:border-[#02A4EF] focus:ring-2 focus:ring-[#02A4EF]/20;
   }
   .label {
-    @apply mb-1.5 block text-sm font-medium text-slate-700;
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400;
   }
   .card {
-    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+    @apply rounded-2xl border border-[#E5E0D8] dark:border-slate-800/90 bg-white dark:bg-slate-900/85 shadow-sm;
   }
+}
+
+/* Global Dark Mode Adaptations: Automatically themes pages, cards, borders, and text when html.dark is present */
+html.dark .bg-\[\#FAF9F6\] {
+  background-color: #0B0F17 !important;
+}
+
+html.dark .bg-white {
+  background-color: #111827 !important;
+}
+
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80 {
+  background-color: rgba(17, 24, 39, 0.95) !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/95,
+html.dark .bg-slate-100\/80,
+html.dark .bg-slate-100\/70,
+html.dark .bg-slate-200\/60,
+html.dark .bg-slate-200\/70,
+html.dark .bg-stone-50,
+html.dark .bg-stone-100,
+html.dark .bg-\[\#F3EFEA\],
+html.dark .bg-\[\#F4F0E8\],
+html.dark .bg-stone-100\/80 {
+  background-color: #1E293B !important;
+}
+
+/* Crisp, clearly visible borders in dark mode across cards, sidebars, video canvas, buttons, and panels */
+html.dark .border-\[\#E5E0D8\],
+html.dark .border-\[\#E8E4DD\],
+html.dark .border-\[\#DDD7CD\],
+html.dark .border-slate-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/60,
+html.dark .border-slate-300,
+html.dark .border-slate-300\/80,
+html.dark .border-stone-200,
+html.dark .border-stone-200\/80,
+html.dark .border-slate-100,
+html.dark .border-slate-800,
+html.dark .border-slate-800\/90,
+html.dark .border-slate-800\/80,
+html.dark .border-slate-800\/60,
+html.dark .border-slate-800\/50,
+html.dark .border-slate-800\/40,
+html.dark .dark\:border-slate-800,
+html.dark .dark\:border-slate-800\/90,
+html.dark .dark\:border-slate-800\/80,
+html.dark .dark\:border-slate-800\/60,
+html.dark .dark\:border-slate-800\/50,
+html.dark .dark\:border-slate-800\/40,
+html.dark .border-slate-700,
+html.dark .border-slate-700\/90,
+html.dark .border-slate-700\/80,
+html.dark .border-slate-700\/60,
+html.dark .dark\:border-slate-700,
+html.dark .dark\:border-slate-700\/90,
+html.dark .dark\:border-slate-700\/80,
+html.dark .dark\:border-slate-700\/60 {
+  border-color: #38465A !important; /* Clearly visible slate-700/600 tone with high contrast against dark backgrounds */
+}
+
+/* Semantic colored borders in dark mode (asked/emerald, warning/amber, info/blue) */
+html.dark .dark\:border-emerald-800,
+html.dark .dark\:border-emerald-800\/80,
+html.dark .dark\:border-emerald-800\/60,
+html.dark .border-emerald-800,
+html.dark .border-emerald-800\/80 {
+  border-color: rgba(16, 185, 129, 0.5) !important;
+}
+
+html.dark .dark\:border-amber-800,
+html.dark .dark\:border-amber-800\/80,
+html.dark .dark\:border-amber-800\/60,
+html.dark .border-amber-800,
+html.dark .border-amber-800\/80 {
+  border-color: rgba(245, 158, 11, 0.5) !important;
+}
+
+html.dark .dark\:border-blue-800,
+html.dark .dark\:border-blue-800\/80,
+html.dark .dark\:border-blue-800\/60,
+html.dark .border-blue-800,
+html.dark .border-blue-800\/80 {
+  border-color: rgba(59, 130, 246, 0.5) !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-stone-900 {
+  color: #F8FAFC !important;
+}
+
+html.dark .text-slate-800,
+html.dark .text-stone-800,
+html.dark .text-slate-700,
+html.dark .text-stone-700 {
+  color: #E2E8F0 !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-stone-600 {
+  color: #CBD5E1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-stone-500 {
+  color: #94A3B8 !important;
+}
+
+html.dark .text-stone-400 {
+  color: #64748B !important;
+}
+
+/* Cross-browser scrollbar hiding for clean pill and segmented controls */
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+}
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
 }
 
 /* Print styles for PDF export of the report page. */
@@ -87,3 +237,15 @@ video.mirror-video,
 .mirror-video .participant-media-video {
   transform: scaleX(-1) !important;
 }
+
+/* Ensure LiveKit room container stretches and fills full available viewport height */
+.lk-room-container {
+  position: relative !important;
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+

@@ -130,14 +130,31 @@ export function EvaluationReviewForm({
     setAiNotice(null);
     setAiError(null);
 
+    if (!transcript || transcript.length === 0) {
+      setAiError(
+        "No interview transcript was captured for this session. AI analysis requires candidate responses to evaluate. You can review the interview questions and assign scores manually on the right."
+      );
+      setAiRunning(false);
+      return;
+    }
+
     try {
       const res = await fetch(`/api/sessions/${sessionId}/evaluate`, {
         method: "POST",
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
+      }
 
-      if (!res.ok || data.error) {
-        throw new Error(data.error || "AI evaluation failed");
+      if (!res.ok || !data || data.error) {
+        throw new Error(
+          data?.error ||
+            (text && text.length < 200 ? text : `AI evaluation failed (Server status ${res.status}).`)
+        );
       }
 
       if (data.evaluation) {
@@ -204,12 +221,21 @@ export function EvaluationReviewForm({
         }),
       });
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to save evaluation");
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = text ? JSON.parse(text) : null;
+      } catch {
+        data = null;
       }
 
-      const data = await res.json();
+      if (!res.ok || !data) {
+        throw new Error(
+          data?.error ||
+            (text && text.length < 200 ? text : `Failed to save evaluation (Server status ${res.status}).`)
+        );
+      }
+
       router.push(data.reportUrl || `/r/${reportToken}`);
     } catch (err: any) {
       setAiError(err.message || "Failed to save evaluation");
@@ -218,20 +244,20 @@ export function EvaluationReviewForm({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 pb-12 transition-colors">
       {/* Top Header */}
-      <div className="border-b border-slate-200 bg-white sticky top-[72px] z-30 shadow-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+      <div className="border-b border-[#E8E4DD] dark:border-slate-800 bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-md sticky top-14 z-30 shadow-xs">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4">
           <div className="flex items-center gap-3">
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-2xs"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Dashboard
             </Link>
             <div>
-              <h1 className="text-lg font-bold text-slate-900">{jobTitle}</h1>
-              <p className="text-xs text-slate-500">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{jobTitle}</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 End-of-Interview Review & Scoring
               </p>
             </div>
@@ -242,14 +268,14 @@ export function EvaluationReviewForm({
               type="button"
               onClick={handleRunAI}
               disabled={aiRunning || saving}
-              className="inline-flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50/70 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-sm hover:shadow-md border border-indigo-500/50 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               {aiRunning ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin text-white" />
               ) : (
-                <Sparkles className="h-4 w-4 text-brand-600" />
+                <Sparkles className="h-4 w-4 text-indigo-200" />
               )}
-              {aiRunning ? "Analyzing..." : "Run AI Analysis"}
+              <span>{aiRunning ? "Analyzing..." : "Run AI Analysis"}</span>
             </button>
 
             <button
@@ -268,16 +294,16 @@ export function EvaluationReviewForm({
         </div>
       </div>
 
-      <div className="mx-auto max-w-7xl px-6 pt-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-6">
         {/* Notice Banners */}
         {aiNotice && (
-          <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 animate-in fade-in">
+          <div className="mb-6 rounded-xl border border-emerald-300 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/40 p-4 text-sm text-emerald-900 dark:text-emerald-200 animate-in fade-in">
             <p className="font-semibold">{aiNotice}</p>
           </div>
         )}
 
         {aiError && (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 animate-in fade-in">
+          <div className="mb-6 rounded-xl border border-red-300 dark:border-red-800/80 bg-red-50 dark:bg-red-950/40 p-4 text-sm text-red-900 dark:text-red-200 animate-in fade-in">
             <p className="font-semibold">{aiError}</p>
           </div>
         )}
@@ -287,44 +313,44 @@ export function EvaluationReviewForm({
           <div className="col-span-12 lg:col-span-7 flex flex-col gap-4">
             <div className="card overflow-hidden">
               {/* Evidence Tab Nav */}
-              <div className="flex border-b border-slate-200 bg-slate-50/50 p-1.5 gap-1">
+              <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-950/70 p-1.5 gap-1.5">
                 <button
                   type="button"
                   onClick={() => setEvidenceTab("questions")}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-colors ${
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     evidenceTab === "questions"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs border border-slate-200/90 dark:border-slate-700"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
                   }`}
                 >
-                  <ListChecks className="h-3.5 w-3.5 text-brand-600" />
-                  Questions ({askedCount}/{questions.length})
+                  <ListChecks className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
+                  <span>Questions ({askedCount}/{questions.length})</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setEvidenceTab("flags")}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-colors ${
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     evidenceTab === "flags"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs border border-slate-200/90 dark:border-slate-700"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
                   }`}
                 >
                   <Flag className="h-3.5 w-3.5 text-amber-500" />
-                  Flagged ({flags.length})
+                  <span>Flagged ({flags.length})</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setEvidenceTab("transcript")}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-colors ${
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     evidenceTab === "transcript"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs border border-slate-200/90 dark:border-slate-700"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-800/50"
                   }`}
                 >
-                  <MessageSquare className="h-3.5 w-3.5 text-blue-600" />
-                  Transcript ({transcript.length})
+                  <MessageSquare className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>Transcript ({transcript.length})</span>
                 </button>
               </div>
 
@@ -332,37 +358,37 @@ export function EvaluationReviewForm({
               <div className="p-5 max-h-[620px] overflow-y-auto">
                 {/* Tab 1: Questions */}
                 {evidenceTab === "questions" && (
-                  <div className="space-y-4">
+                  <div className="space-y-3 sm:space-y-4">
                     {questions.length === 0 ? (
-                      <p className="text-sm text-slate-400 italic">No questions listed.</p>
+                      <p className="text-sm text-slate-400 dark:text-slate-500 italic">No questions listed.</p>
                     ) : (
                       questions.map((q, idx) => (
                         <div
                           key={q.id}
-                          className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all"
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-4 transition-all"
                         >
                           <div className="flex items-start justify-between gap-3">
-                            <span className="text-xs font-bold text-slate-400">
+                            <span className="text-xs font-bold text-slate-400 dark:text-slate-500 shrink-0 mt-0.5">
                               Q{idx + 1}
                             </span>
-                            <p className="flex-1 text-sm font-medium text-slate-800">
+                            <p className="flex-1 text-sm font-medium text-slate-800 dark:text-slate-200">
                               {q.text}
                             </p>
                             <span
-                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide border shrink-0 ${
                                 q.status === "ASKED"
-                                  ? "bg-emerald-100 text-emerald-700"
+                                  ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
                                   : q.status === "SKIPPED"
-                                  ? "bg-slate-200 text-slate-600"
-                                  : "bg-amber-100 text-amber-700"
+                                  ? "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700"
+                                  : "bg-amber-100 dark:bg-amber-950/60 text-amber-850 dark:text-amber-300 border-amber-200 dark:border-amber-800/60"
                               }`}
                             >
                               {q.status}
                             </span>
                           </div>
                           {q.note && (
-                            <div className="mt-2.5 rounded-lg bg-white p-2.5 border border-slate-200 text-xs text-slate-600">
-                              <span className="font-semibold text-slate-700">
+                            <div className="mt-2.5 rounded-lg bg-white dark:bg-slate-900 p-2.5 border border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+                              <span className="font-semibold text-slate-700 dark:text-slate-200">
                                 HR Note:{" "}
                               </span>
                               {q.note}
@@ -378,21 +404,21 @@ export function EvaluationReviewForm({
                 {evidenceTab === "flags" && (
                   <div className="space-y-3">
                     {flags.length === 0 ? (
-                      <div className="py-8 text-center text-sm text-slate-400">
+                      <div className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                         No flagged moments were recorded during the interview.
                       </div>
                     ) : (
                       flags.map((f) => (
                         <div
                           key={f.id}
-                          className="flex items-start gap-3 rounded-xl border border-amber-200/60 bg-amber-50/30 p-3.5"
+                          className="flex items-start gap-3 rounded-xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/50 dark:bg-amber-950/30 p-3.5"
                         >
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 text-xs font-mono font-bold text-amber-800">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 dark:bg-amber-950/80 border border-amber-200 dark:border-amber-800/60 px-2 py-1 text-xs font-mono font-bold text-amber-900 dark:text-amber-300">
                             <Clock className="h-3 w-3" />
                             {formatMs(f.timestampMs)}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-slate-800">
+                            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                               {f.label || "Flagged moment"}
                             </p>
                           </div>
@@ -406,7 +432,7 @@ export function EvaluationReviewForm({
                 {evidenceTab === "transcript" && (
                   <div className="space-y-3">
                     {transcript.length === 0 ? (
-                      <div className="py-8 text-center text-sm text-slate-400">
+                      <div className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                         No transcript segments captured.
                       </div>
                     ) : (
@@ -415,12 +441,12 @@ export function EvaluationReviewForm({
                           key={t.id}
                           className={`rounded-xl p-3.5 text-sm border ${
                             t.speakerRole === "HR"
-                              ? "bg-slate-50 border-slate-200 text-slate-800"
-                              : "bg-brand-50/40 border-brand-100 text-slate-900"
+                              ? "bg-slate-100 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200"
+                              : "bg-brand-50/60 dark:bg-brand-950/40 border-brand-200 dark:border-brand-800/60 text-slate-900 dark:text-slate-100"
                           }`}
                         >
-                          <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
-                            <span className="font-semibold text-slate-600">
+                          <div className="mb-1 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">
                               {t.speakerRole === "HR" ? "Interviewer" : "Candidate"}
                             </span>
                             <span className="font-mono text-[11px]">
@@ -441,17 +467,17 @@ export function EvaluationReviewForm({
           <div className="col-span-12 lg:col-span-5">
             <form onSubmit={handleSave} className="card p-6 space-y-6">
               <div>
-                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <FileText className="h-5 w-5 text-brand-600" /> HR Hiring Decision
+                <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-brand-600 dark:text-brand-400" /> HR Hiring Decision
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Set your decision and overall candidate score.
                 </p>
               </div>
 
               {/* 1. Decision Toggles */}
               <div>
-                <label className="label text-xs uppercase tracking-wide text-slate-500">
+                <label className="label text-xs uppercase tracking-wide text-slate-600 dark:text-slate-400">
                   Decision Outcome
                 </label>
                 <div className="grid grid-cols-3 gap-2 mt-1.5">
@@ -459,15 +485,15 @@ export function EvaluationReviewForm({
                   <button
                     type="button"
                     onClick={() => setDecision("HIRE")}
-                    className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
+                    className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all cursor-pointer ${
                       decision === "HIRE"
-                        ? "border-green-600 bg-green-50 text-green-900 shadow-sm"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        ? "border-emerald-600 dark:border-emerald-500 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 shadow-sm"
+                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                     }`}
                   >
                     <CheckCircle2
                       className={`h-5 w-5 ${
-                        decision === "HIRE" ? "text-green-600" : "text-slate-400"
+                        decision === "HIRE" ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"
                       }`}
                     />
                     <span className="mt-1 text-xs font-bold">APPROVED</span>
@@ -477,15 +503,15 @@ export function EvaluationReviewForm({
                   <button
                     type="button"
                     onClick={() => setDecision("HOLD")}
-                    className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
+                    className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all cursor-pointer ${
                       decision === "HOLD"
-                        ? "border-amber-500 bg-amber-50 text-amber-900 shadow-sm"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        ? "border-amber-500 dark:border-amber-400 bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 shadow-sm"
+                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                     }`}
                   >
                     <MinusCircle
                       className={`h-5 w-5 ${
-                        decision === "HOLD" ? "text-amber-500" : "text-slate-400"
+                        decision === "HOLD" ? "text-amber-500 dark:text-amber-400" : "text-slate-400 dark:text-slate-500"
                       }`}
                     />
                     <span className="mt-1 text-xs font-bold">HOLD</span>
@@ -495,15 +521,15 @@ export function EvaluationReviewForm({
                   <button
                     type="button"
                     onClick={() => setDecision("REJECT")}
-                    className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${
+                    className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all cursor-pointer ${
                       decision === "REJECT"
-                        ? "border-red-600 bg-red-50 text-red-900 shadow-sm"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        ? "border-red-600 dark:border-red-500 bg-red-50 dark:bg-red-950/60 text-red-900 dark:text-red-200 shadow-sm"
+                        : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                     }`}
                   >
                     <XCircle
                       className={`h-5 w-5 ${
-                        decision === "REJECT" ? "text-red-600" : "text-slate-400"
+                        decision === "REJECT" ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500"
                       }`}
                     />
                     <span className="mt-1 text-xs font-bold">REJECT</span>
@@ -514,12 +540,12 @@ export function EvaluationReviewForm({
               {/* 2. Overall Score */}
               <div>
                 <div className="flex items-center justify-between">
-                  <label className="label text-xs uppercase tracking-wide text-slate-500">
+                  <label className="label text-xs uppercase tracking-wide text-slate-600 dark:text-slate-400">
                     Overall Score (0 - 100)
                   </label>
-                  <span className="text-xl font-bold text-slate-900">
+                  <span className="text-xl font-bold text-slate-900 dark:text-white">
                     {overallScore}
-                    <span className="text-xs font-normal text-slate-400">/100</span>
+                    <span className="text-xs font-normal text-slate-400 dark:text-slate-500">/100</span>
                   </span>
                 </div>
                 <input
@@ -533,14 +559,14 @@ export function EvaluationReviewForm({
               </div>
 
               {/* Individual Dimension Scores */}
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <label className="label text-xs uppercase tracking-wide text-slate-500">
+              <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <label className="label text-xs uppercase tracking-wide text-slate-600 dark:text-slate-400">
                   Individual Dimension Scores
                 </label>
-                <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5">
+                <div className="space-y-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3.5">
                   {RUBRIC_DIMENSIONS.map((d) => (
                     <div key={d.key} className="flex items-center justify-between gap-3 text-xs">
-                      <span className="w-28 font-medium text-slate-700 truncate" title={d.label}>
+                      <span className="w-28 font-medium text-slate-700 dark:text-slate-300 truncate" title={d.label}>
                         {d.label}
                       </span>
                       <input
@@ -551,7 +577,7 @@ export function EvaluationReviewForm({
                         onChange={(e) => handleDimChange(d.key, Number(e.target.value))}
                         className="flex-1 accent-brand-600 cursor-pointer h-1.5"
                       />
-                      <span className="w-10 text-right font-bold text-slate-800">
+                      <span className="w-10 text-right font-bold text-slate-900 dark:text-white">
                         {dimensionScores[d.key] ?? 0}
                       </span>
                     </div>
@@ -561,7 +587,7 @@ export function EvaluationReviewForm({
 
               {/* 3. Single Interviewer Notes / Rationale Box */}
               <div>
-                <label className="label text-xs uppercase tracking-wide text-slate-500">
+                <label className="label text-xs uppercase tracking-wide text-slate-600 dark:text-slate-400">
                   Interviewer Notes & Rationale
                 </label>
                 <textarea
@@ -578,17 +604,17 @@ export function EvaluationReviewForm({
                 <button
                   type="button"
                   onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="text-xs font-semibold text-brand-600 hover:text-brand-700 hover:underline flex items-center gap-1"
+                  className="text-xs font-semibold text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-300 hover:underline flex items-center gap-1 cursor-pointer"
                 >
                   {showAdvanced ? "− Hide extra feedback fields" : "+ Show extra feedback fields (Strengths, Gaps, Candidate Feedback)"}
                 </button>
 
                 {showAdvanced && (
-                  <div className="mt-4 space-y-4 pt-4 border-t border-slate-100 animate-in fade-in">
+                  <div className="mt-4 space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800 animate-in fade-in">
                     {/* Strengths & Gaps */}
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="label text-xs uppercase tracking-wide text-green-700">
+                        <label className="label text-xs uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
                           Key Strengths
                         </label>
                         <textarea
@@ -600,7 +626,7 @@ export function EvaluationReviewForm({
                         />
                       </div>
                       <div>
-                        <label className="label text-xs uppercase tracking-wide text-red-700">
+                        <label className="label text-xs uppercase tracking-wide text-red-700 dark:text-red-400">
                           Key Gaps
                         </label>
                         <textarea
@@ -615,7 +641,7 @@ export function EvaluationReviewForm({
 
                     {/* Candidate Feedback */}
                     <div>
-                      <label className="label text-xs uppercase tracking-wide text-slate-500">
+                      <label className="label text-xs uppercase tracking-wide text-slate-600 dark:text-slate-400">
                         Candidate Feedback
                       </label>
                       <textarea

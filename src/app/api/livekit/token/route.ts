@@ -100,7 +100,7 @@ export async function POST(req: Request) {
     roomName: session.roomName,
     identity,
     name: user.name ?? "Interviewer",
-    metadata: JSON.stringify({ role: "HR" }),
+    metadata: JSON.stringify({ role: "HR", avatarUrl: user.avatarUrl ?? null }),
   });
 
   return NextResponse.json({

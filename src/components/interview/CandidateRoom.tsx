@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { VideoGrid } from "./VideoGrid";
 import { useChunkedTranscription } from "./useChunkedTranscription";
+import { MediaDeviceSelectButton } from "./MediaDeviceSelectButton";
 import { Brand } from "@/components/Brand";
 import type { TokenResponse } from "./types";
 
@@ -76,6 +77,20 @@ export function CandidateRoom({
     document.addEventListener("fullscreenchange", handleFsChange);
     return () => document.removeEventListener("fullscreenchange", handleFsChange);
   }, []);
+
+  // Prevent outer window scrolling when joined in room to fit 100% in viewport
+  useEffect(() => {
+    if (!joined) return;
+    const origHtmlOverflow = document.documentElement.style.overflow;
+    const origBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    window.scrollTo(0, 0);
+    return () => {
+      document.documentElement.style.overflow = origHtmlOverflow;
+      document.body.style.overflow = origBodyOverflow;
+    };
+  }, [joined]);
 
   // Step 1: Capture Screen Share in the lobby BEFORE joining
   async function handleRequestScreenShare() {
@@ -162,8 +177,9 @@ export function CandidateRoom({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ candidateToken }),
       });
-      if (!res.ok) throw new Error((await res.json()).error ?? "Join failed");
-      setConn(await res.json());
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error ?? "Join failed");
+      setConn(data);
       setJoined(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Join failed");
@@ -185,20 +201,20 @@ export function CandidateRoom({
   // Pre-join Lobby with 3-Step Setup Checklist
   if (!joined || !conn)
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4 select-none">
-        <div className="max-w-xl w-full bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden p-6 md:p-8">
+      <div className="min-h-[calc(100dvh-56px)] bg-[#FAF9F6] dark:bg-[#0B0F17] flex flex-col items-center justify-center p-4 select-none">
+        <div className="max-w-xl w-full bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl overflow-hidden p-6 md:p-8">
           {/* Header */}
           <div className="flex flex-col items-center text-center">
             <Brand size="lg" />
-            <h1 className="mt-4 text-2xl font-bold text-slate-900">{jobTitle}</h1>
-            <p className="mt-1.5 text-xs md:text-sm text-slate-600">
+            <h1 className="mt-4 text-2xl font-bold text-slate-900 dark:text-white">{jobTitle}</h1>
+            <p className="mt-1.5 text-xs md:text-sm text-slate-600 dark:text-slate-300">
               Welcome to your interview. Complete the **3-step setup** below to join.
             </p>
           </div>
 
           {/* Error Banner if any */}
           {stepError && (
-            <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+            <div className="mt-4 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{stepError}</span>
             </div>
@@ -210,8 +226,8 @@ export function CandidateRoom({
             <div
               className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-4 ${
                 screenShared
-                  ? "bg-emerald-50/80 border-emerald-300"
-                  : "bg-slate-50 border-slate-200"
+                  ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800"
+                  : "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -259,10 +275,10 @@ export function CandidateRoom({
             <div
               className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-4 ${
                 mediaGranted
-                  ? "bg-emerald-50/80 border-emerald-300"
+                  ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800"
                   : !screenShared
-                  ? "bg-slate-50/60 border-slate-200 opacity-60"
-                  : "bg-slate-50 border-slate-200"
+                  ? "bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-60"
+                  : "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -276,15 +292,15 @@ export function CandidateRoom({
                   {mediaGranted ? <CheckCircle2 className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <span>2. Turn On Camera & Mic</span>
                     {mediaGranted && (
-                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
+                      <span className="text-[10px] bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">
                         Active
                       </span>
                     )}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Enable webcam and microphone for video calling.
                   </p>
                 </div>
@@ -300,8 +316,8 @@ export function CandidateRoom({
                   Enable Devices
                 </button>
               ) : (
-                <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                   Ready
                 </span>
               )}
@@ -328,10 +344,10 @@ export function CandidateRoom({
             <div
               className={`p-4 rounded-2xl border transition-all flex items-center justify-between gap-4 ${
                 fullscreenActive
-                  ? "bg-emerald-50/80 border-emerald-300"
+                  ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800"
                   : !mediaGranted
-                  ? "bg-slate-50/60 border-slate-200 opacity-60"
-                  : "bg-slate-50 border-slate-200"
+                  ? "bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 opacity-60"
+                  : "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700"
               }`}
             >
               <div className="flex items-center gap-3">
@@ -345,15 +361,15 @@ export function CandidateRoom({
                   {fullscreenActive ? <CheckCircle2 className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <span>3. Enter Full Screen</span>
                     {fullscreenActive && (
-                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
+                      <span className="text-[10px] bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">
                         Full Screen
                       </span>
                     )}
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Full screen prevents unauthorized app switching.
                   </p>
                 </div>
@@ -369,8 +385,8 @@ export function CandidateRoom({
                   Enter Fullscreen
                 </button>
               ) : (
-                <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                   Ready
                 </span>
               )}
@@ -385,13 +401,13 @@ export function CandidateRoom({
             className={`mt-6 w-full py-3.5 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 shadow-md transition-all ${
               allCompleted
                 ? "bg-brand-600 hover:bg-brand-700 text-white hover:scale-[1.01] active:scale-[0.99] shadow-brand-600/30 cursor-pointer"
-                : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed"
             }`}
           >
             {joining ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Connecting to Interview Room…</span>
+                <span>Connecting to Grevya Interviewer…</span>
               </>
             ) : allCompleted ? (
               <>
@@ -413,7 +429,8 @@ export function CandidateRoom({
       connect
       audio
       video
-      className="h-screen w-full flex flex-col bg-slate-50 overflow-hidden select-none"
+      style={{ height: "calc(100dvh - 3.5rem)", minHeight: "calc(100dvh - 3.5rem)" }}
+      className="h-[calc(100dvh-3.5rem)] min-h-[calc(100dvh-3.5rem)] max-h-[calc(100dvh-3.5rem)] flex-1 w-full flex flex-col bg-slate-50 dark:bg-[#0B0F17] overflow-hidden select-none"
     >
       <RoomAudioRenderer />
       <CandidateInner
@@ -618,9 +635,9 @@ function CandidateInner({
 
   if (disconnected) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-slate-50 px-6 text-center text-slate-800">
-        <h1 className="text-2xl font-bold text-slate-900">This interview has ended</h1>
-        <p className="mt-2 text-slate-600">
+      <div className="flex h-[calc(100dvh-3.5rem)] flex-col items-center justify-center bg-slate-50 dark:bg-[#0B0F17] px-6 text-center text-slate-800 dark:text-slate-200">
+        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">This interview has ended</h1>
+        <p className="mt-2 text-slate-600 dark:text-slate-400">
           Thank you for your time. You may close this window.
         </p>
       </div>
@@ -652,7 +669,10 @@ function CandidateInner({
   };
 
   return (
-    <div className="flex h-screen flex-col bg-slate-50 overflow-hidden relative select-none">
+    <div
+      style={{ height: "calc(100dvh - 3.5rem)", minHeight: "calc(100dvh - 3.5rem)" }}
+      className="flex h-full min-h-[calc(100dvh-3.5rem)] w-full flex-1 flex-col justify-between bg-slate-50 dark:bg-[#0B0F17] overflow-hidden relative select-none"
+    >
       {/* ================= 1. PROCTORING WARNING OVERLAYS ================= */}
       {/* A. Full Screen Exited Blocker */}
       {!isFullscreen && (
@@ -697,28 +717,47 @@ function CandidateInner({
       )}
 
       {/* ================= 2. MAIN GOOGLE MEET VIDEO STAGE ================= */}
-      <div className="flex-1 min-h-0 flex flex-col relative p-3 overflow-hidden">
-        <div className="flex-1 min-h-0 min-w-0 flex flex-col relative rounded-2xl overflow-hidden shadow-xs border border-slate-200/90 bg-white">
+      <div className="flex-1 min-h-0 h-full w-full flex flex-col relative p-1.5 sm:p-2.5 overflow-hidden">
+        <div className="flex-1 min-h-0 min-w-0 h-full flex flex-col relative rounded-2xl overflow-hidden shadow-xs border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-950">
+          {/* Top Status Indicators on mobile (Live Timer & Recording active) */}
+          <div className="absolute top-2.5 left-2.5 z-30 pointer-events-auto flex sm:hidden items-center gap-2">
+            <div className="flex items-center gap-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 px-2.5 py-1 rounded-full shadow-2xs text-slate-700 dark:text-slate-200">
+              <Clock className="h-3 w-3 text-slate-500 dark:text-slate-400" />
+              <span className="font-mono text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200">
+                {fmt(elapsed)}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 px-2.5 py-1 rounded-full shadow-2xs text-[10px] font-semibold text-slate-700 dark:text-slate-200">
+              <span
+                className={`h-2 w-2 rounded-full bg-red-500 transition-opacity ${
+                  blink ? "opacity-100" : "opacity-30"
+                }`}
+              />
+              <span>Rec</span>
+            </div>
+          </div>
+
           <VideoGrid />
         </div>
       </div>
 
       {/* ================= 3. THE ICONIC GOOGLE MEET BOTTOM CONTROL BAR ================= */}
-      <footer className="h-16 sm:h-20 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 sm:px-6 flex items-center justify-between shrink-0 z-30 shadow-xs gap-1 sm:gap-3">
-        {/* Left Side: Meeting details & Live Timer */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-          <span className="hidden lg:inline-block text-xs font-bold text-slate-800 max-w-[160px] truncate bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md">
+      <footer className="h-14 sm:h-16 shrink-0 mt-auto bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-center sm:justify-between z-30 shadow-xs gap-2 sm:gap-3">
+        {/* Left Side: Meeting details & Live Timer (Desktop only; on mobile floating timer is at top) */}
+        <div className="hidden sm:flex items-center gap-1.5 sm:gap-3 min-w-0">
+          <span className="hidden lg:inline-block text-xs font-bold text-slate-800 dark:text-slate-200 max-w-[160px] truncate bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-md">
             {jobTitle}
           </span>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-50 border border-slate-200 px-2 py-1 sm:px-2.5 rounded-md shadow-2xs">
-            <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-slate-500" />
-            <span className="font-mono text-[11px] sm:text-xs font-bold tabular-nums text-slate-700">
+          <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 px-2 py-1 sm:px-2.5 rounded-md shadow-2xs">
+            <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-slate-500 dark:text-slate-400" />
+            <span className="font-mono text-[11px] sm:text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200">
               {fmt(elapsed)}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-slate-700">
+          <div className="flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200">
             <span
               className={`h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-red-500 transition-opacity ${
                 blink ? "opacity-100" : "opacity-30"
@@ -728,52 +767,40 @@ function CandidateInner({
           </div>
         </div>
 
-        {/* Center: Google Meet Iconic Round Action Buttons */}
-        <div className="flex items-center gap-1.5 sm:gap-3">
-          {/* Microphone */}
-          <button
-            onClick={() => localParticipant?.setMicrophoneEnabled(!micOn)}
-            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
-              micOn
-                ? "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300/80"
-                : "bg-red-500 hover:bg-red-600 text-white ring-2 ring-red-300/60"
-            }`}
-            title={micOn ? "Turn off microphone" : "Turn on microphone"}
-          >
-            {micOn ? <Mic className="h-4.5 w-4.5 sm:h-5 sm:w-5" /> : <MicOff className="h-4.5 w-4.5 sm:h-5 sm:w-5" />}
-          </button>
+        {/* Center: Google Meet Iconic Action Buttons */}
+        <div className="flex items-center justify-center gap-2 sm:gap-3 mx-auto sm:mx-0">
+          {/* Microphone with Device Selector Arrow */}
+          <MediaDeviceSelectButton
+            kind="audioinput"
+            enabled={micOn}
+            onToggle={() => localParticipant?.setMicrophoneEnabled(!micOn)}
+          />
 
-          {/* Camera */}
-          <button
-            onClick={() => localParticipant?.setCameraEnabled(!camOn)}
-            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
-              camOn
-                ? "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300/80"
-                : "bg-red-500 hover:bg-red-600 text-white ring-2 ring-red-300/60"
-            }`}
-            title={camOn ? "Turn off camera" : "Turn on camera"}
-          >
-            {camOn ? <VideoIcon className="h-4.5 w-4.5 sm:h-5 sm:w-5" /> : <VideoOff className="h-4.5 w-4.5 sm:h-5 sm:w-5" />}
-          </button>
+          {/* Camera with Device Selector Arrow */}
+          <MediaDeviceSelectButton
+            kind="videoinput"
+            enabled={camOn}
+            onToggle={() => localParticipant?.setCameraEnabled(!camOn)}
+          />
 
           {/* Screen Share */}
           <button
             onClick={toggleScreenShare}
             disabled={screenLoading}
-            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm ${
+            className={`flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full transition-all duration-200 shadow-sm shrink-0 ${
               screenOn
                 ? "bg-blue-600 text-white hover:bg-blue-700 ring-2 ring-blue-400"
-                : "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300/80"
+                : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300/80 dark:border-slate-700"
             }`}
             title={screenOn ? "Stop presenting screen" : "Present now (Screen Share)"}
           >
-            {screenOn ? <ScreenShareOff className="h-4.5 w-4.5 sm:h-5 sm:w-5" /> : <ScreenShare className="h-4.5 w-4.5 sm:h-5 sm:w-5" />}
+            {screenOn ? <ScreenShareOff className="h-4 w-4 sm:h-5 sm:w-5" /> : <ScreenShare className="h-4 w-4 sm:h-5 sm:w-5" />}
           </button>
 
           {/* Leave Call */}
           <button
             onClick={() => setShowLeaveConfirm(true)}
-            className="flex items-center gap-1.5 h-10 px-3 sm:h-12 sm:px-5 rounded-full bg-red-600 hover:bg-red-700 text-white font-semibold text-xs transition-all shadow-md active:scale-95 ml-1 sm:ml-2"
+            className="flex items-center justify-center gap-1.5 h-10 w-10 sm:h-12 sm:w-auto sm:px-5 rounded-full bg-red-600 hover:bg-red-700 text-white font-semibold text-xs transition-all shadow-md active:scale-95 shrink-0"
             title="Leave Meeting"
           >
             <PhoneOff className="h-4 w-4" />
@@ -783,8 +810,8 @@ function CandidateInner({
 
         {/* Right Side: Proctoring Status Badge */}
         <div className="flex items-center gap-1.5">
-          <div className="flex items-center gap-1 sm:gap-1.5 bg-emerald-50 border border-emerald-200 px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl text-[10px] sm:text-xs font-bold text-emerald-700 shadow-2xs">
-            <Lock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-600" />
+          <div className="flex items-center gap-1 sm:gap-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl text-[10px] sm:text-xs font-bold text-emerald-700 dark:text-emerald-300 shadow-2xs">
+            <Lock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-600 dark:text-emerald-400" />
             <span className="hidden sm:inline">Full Screen & Screen Shared</span>
             <span className="sm:hidden">Proctored</span>
           </div>
@@ -801,16 +828,16 @@ function CandidateInner({
             }
           }}
         >
-          <div className="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-slate-100 animate-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow-xl border border-slate-100 dark:border-slate-800 animate-in zoom-in-95 duration-200">
             <div className="flex items-start gap-4">
-              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600">
+              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400">
                 <PhoneOff className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                   Leave the interview?
                 </h3>
-                <p className="mt-2 text-sm text-slate-600">
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                   Are you sure you want to leave this interview call?
                 </p>
                 <div className="mt-5 flex items-center justify-end gap-2">

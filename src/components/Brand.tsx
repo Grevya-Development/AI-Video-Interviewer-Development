@@ -15,8 +15,8 @@ export function Brand({
   subtitle?: string;
 }) {
   const iconSize = size === "sm" ? 28 : size === "lg" ? 42 : 34;
-  const textColor = variant === "dark" ? "text-white" : "text-slate-900";
-  const subColor = variant === "dark" ? "text-cyan-400" : "text-brand-600";
+  const textColor = variant === "dark" ? "text-white" : "text-slate-900 dark:text-white";
+  const subColor = variant === "dark" ? "text-cyan-400" : "text-brand-600 dark:text-[#02A4EF]";
 
   return (
     <div className="inline-flex items-center gap-2.5 sm:gap-3 select-none">

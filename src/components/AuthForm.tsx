@@ -3,9 +3,18 @@
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { signIn, signUp, requestPasswordReset, type AuthState } from "@/app/auth/actions";
 import { createClient } from "@/lib/supabase/client";
-import { Eye, EyeOff } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Building2,
+  GraduationCap,
+  KeyRound,
+  ArrowRight,
+  Sparkles,
+} from "lucide-react";
 
 function SubmitButton({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -21,12 +30,19 @@ export function AuthForm({
   next,
   error,
   message,
+  defaultRole = "HR",
 }: {
   mode: "login" | "signup";
   next?: string;
   error?: string;
   message?: string;
+  defaultRole?: "HR" | "CANDIDATE";
 }) {
+  const router = useRouter();
+  const [role, setRole] = useState<"HR" | "CANDIDATE">(defaultRole);
+  const [inviteCode, setInviteCode] = useState("");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+
   const action = mode === "login" ? signIn : signUp;
   const [state, formAction] = useFormState<AuthState, FormData>(
     action,
@@ -44,15 +60,26 @@ export function AuthForm({
   const [showPassword, setShowPassword] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
+  // Sync role when defaultRole changes
+  useEffect(() => {
+    if (defaultRole) {
+      setRole(defaultRole);
+    }
+  }, [defaultRole]);
+
   const handleGoogleSignIn = async () => {
     try {
       setIsGoogleLoading(true);
-      setErrorMsg(null);
       const supabase = createClient();
       const origin = window.location.origin;
-      const redirectPath = next
-        ? `/auth/confirm?next=${encodeURIComponent(next)}`
-        : "/auth/confirm";
+      const defaultDest = role === "CANDIDATE" ? "/candidate/dashboard" : "/dashboard";
+      const destination =
+        next && (role === "CANDIDATE" ? !next.startsWith("/dashboard") && !next.startsWith("/interview") : !next.startsWith("/candidate"))
+          ? next
+          : defaultDest;
+      const redirectPath = `/auth/confirm?next=${encodeURIComponent(
+        destination,
+      )}&role=${role.toLowerCase()}`;
       const redirectTo = `${origin}${redirectPath}`;
 
       const { error } = await supabase.auth.signInWithOAuth({
@@ -74,6 +101,26 @@ export function AuthForm({
       setErrorMsg(err?.message || "Failed to initialize Google Sign In");
       setIsGoogleLoading(false);
     }
+  };
+
+  // Direct join handler for candidates with an invite code or link
+  const handleDirectJoin = (e: React.FormEvent) => {
+    e.preventDefault();
+    setInviteError(null);
+    const cleaned = inviteCode.trim();
+    if (!cleaned) {
+      setInviteError("Please enter an interview code or invite link.");
+      return;
+    }
+
+    // If candidate pasted a full URL, extract the token / ID
+    let token = cleaned;
+    if (cleaned.includes("/join/")) {
+      const parts = cleaned.split("/join/");
+      token = parts[1]?.split("?")[0]?.split("/")[0] || cleaned;
+    }
+
+    router.push(`/join/${encodeURIComponent(token)}`);
   };
 
   // Sync error/message prop to local state and clear URL parameters
@@ -133,7 +180,7 @@ export function AuthForm({
       <form action={resetFormAction} className="space-y-4">
         <div>
           <label className="label" htmlFor="reset-email">
-            Work email
+            {role === "HR" ? "Work email" : "Candidate email"}
           </label>
           <input
             id="reset-email"
@@ -141,31 +188,31 @@ export function AuthForm({
             type="email"
             required
             className="input"
-            placeholder="you@company.com"
+            placeholder={role === "HR" ? "you@company.com" : "candidate@email.com"}
             onKeyDown={handleInputChange}
             onPaste={handleInputChange}
           />
         </div>
 
         {successMsg && (
-          <p className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-800">
+          <p className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800">
             {successMsg}
           </p>
         )}
 
         {errorMsg && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
             {errorMsg}
           </p>
         )}
 
         <SubmitButton label="Send reset link" />
 
-        <p className="text-center text-sm text-slate-500">
+        <p className="text-center text-xs text-stone-500">
           <button
             type="button"
             onClick={() => toggleForgotPassword(false)}
-            className="text-brand-600 hover:underline"
+            className="text-[#02A4EF] font-semibold hover:underline"
           >
             Back to sign in
           </button>
@@ -174,30 +221,122 @@ export function AuthForm({
     );
   }
 
+  const defaultNext = role === "CANDIDATE" ? "/candidate/dashboard" : "/dashboard";
+  const redirectTarget =
+    next && (role === "CANDIDATE" ? !next.startsWith("/dashboard") && !next.startsWith("/interview") : !next.startsWith("/candidate"))
+      ? next
+      : defaultNext;
+
   return (
     <div className="space-y-4">
+      {/* 1. Dual Role Selector Switcher */}
+      <div className="grid grid-cols-2 p-1 rounded-2xl bg-stone-100 dark:bg-slate-800 border border-[#E5E0D8] dark:border-slate-700">
+        <button
+          type="button"
+          onClick={() => {
+            setRole("HR");
+            setErrorMsg(null);
+          }}
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+            role === "HR"
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
+              : "text-stone-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <Building2 className={`h-4 w-4 ${role === "HR" ? "text-[#02A4EF]" : "text-stone-400 dark:text-slate-500"}`} />
+          <span>HR / Recruiter</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRole("CANDIDATE");
+            setErrorMsg(null);
+          }}
+          className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${
+            role === "CANDIDATE"
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
+              : "text-stone-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <GraduationCap className={`h-4 w-4 ${role === "CANDIDATE" ? "text-[#80BA01]" : "text-stone-400 dark:text-slate-500"}`} />
+          <span>Candidate</span>
+        </button>
+      </div>
+
+      {/* Role Context Helper Banner */}
+      <div className="rounded-xl border border-[#E8E4DD] dark:border-slate-800 bg-[#FAF9F6] dark:bg-slate-800/50 p-2.5 text-center text-[11px] text-stone-600 dark:text-slate-300">
+        {role === "HR" ? (
+          <span className="flex items-center justify-center gap-1.5 font-medium">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#02A4EF]" />
+            HR Portal: Manage interviews, questions & AI evaluation dossiers
+          </span>
+        ) : (
+          <span className="flex items-center justify-center gap-1.5 font-medium">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#80BA01]" />
+            Candidate Portal: Access assigned interviews & run device checks
+          </span>
+        )}
+      </div>
+
+      {/* Candidate Direct Join Option (for login mode) */}
+      {role === "CANDIDATE" && mode === "login" && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-left">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950 mb-1">
+            <KeyRound className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Have an Interview Code or Link?</span>
+          </div>
+          <p className="text-[11px] text-emerald-800 mb-2.5">
+            Join your scheduled room directly without logging in:
+          </p>
+          <form onSubmit={handleDirectJoin} className="flex gap-2">
+            <input
+              type="text"
+              value={inviteCode}
+              onChange={(e) => {
+                setInviteCode(e.target.value);
+                setInviteError(null);
+              }}
+              placeholder="Paste code (e.g. cmv0kr...) or link"
+              className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-stone-400 outline-none focus:ring-2 focus:ring-emerald-400/30"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs shrink-0"
+            >
+              <span>Join</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </form>
+          {inviteError && (
+            <p className="mt-1.5 text-[11px] font-medium text-red-600">{inviteError}</p>
+          )}
+        </div>
+      )}
+
       {successMsg && (
-        <p className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-800">
+        <p className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
           {successMsg}
         </p>
       )}
 
       {errorMsg && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p className="rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/60 px-3 py-2 text-xs text-red-700 dark:text-red-300 font-medium">
           {errorMsg}
         </p>
       )}
 
+      {/* Google OAuth Button */}
       <button
         type="button"
         onClick={handleGoogleSignIn}
         disabled={isGoogleLoading}
-        className="w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-all shadow-xs hover:shadow active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-full border border-[#E5E0D8] bg-white hover:bg-stone-50 text-slate-800 text-xs font-bold transition-all shadow-2xs hover:shadow active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
       >
         {isGoogleLoading ? (
-          <div className="h-5 w-5 border-2 border-slate-300 border-t-brand-600 rounded-full animate-spin" />
+          <div className="h-4 w-4 border-2 border-slate-300 border-t-[#02A4EF] rounded-full animate-spin" />
         ) : (
-          <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24">
+          <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
             <path
               fill="#4285F4"
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -216,38 +355,47 @@ export function AuthForm({
             />
           </svg>
         )}
-        <span>{mode === "login" ? "Sign in with Google" : "Sign up with Google"}</span>
+        <span>
+          {mode === "login"
+            ? `Sign in with Google (${role === "HR" ? "Recruiter" : "Candidate"})`
+            : `Sign up with Google (${role === "HR" ? "Recruiter" : "Candidate"})`}
+        </span>
       </button>
 
       <div className="relative my-3 flex items-center justify-center">
         <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-slate-200" />
+          <div className="w-full border-t border-[#E8E4DD]" />
         </div>
-        <div className="relative bg-white px-3 text-xs uppercase tracking-wider text-slate-400 font-medium">
+        <div className="relative bg-white px-3 text-[10px] uppercase tracking-wider text-stone-400 font-bold">
           or continue with email
         </div>
       </div>
 
-      <form action={formAction} className="space-y-4">
+      {/* Main Email Form */}
+      <form action={formAction} className="space-y-3.5">
+        <input type="hidden" name="role" value={role} />
+        <input type="hidden" name="next" value={redirectTarget} />
+
         {mode === "signup" && (
           <div>
             <label className="label" htmlFor="name">
-              Name
+              Full Name
             </label>
             <input
               id="name"
               name="name"
               required
               className="input"
-              placeholder="Alex HR"
+              placeholder={role === "HR" ? "Alex Rivera (Recruiter)" : "Jordan Smith (Candidate)"}
               onKeyDown={handleInputChange}
               onPaste={handleInputChange}
             />
           </div>
         )}
+
         <div>
           <label className="label" htmlFor="email">
-            Work email
+            {role === "HR" ? "Work Email" : "Candidate Email"}
           </label>
           <input
             id="email"
@@ -255,11 +403,12 @@ export function AuthForm({
             type="email"
             required
             className="input"
-            placeholder="you@company.com"
+            placeholder={role === "HR" ? "you@company.com" : "you@email.com"}
             onKeyDown={handleInputChange}
             onPaste={handleInputChange}
           />
         </div>
+
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="label mb-0" htmlFor="password">
@@ -269,7 +418,7 @@ export function AuthForm({
               <button
                 type="button"
                 onClick={() => toggleForgotPassword(true)}
-                className="text-xs font-medium text-brand-600 hover:underline"
+                className="text-xs font-semibold text-[#02A4EF] hover:underline"
               >
                 Forgot password?
               </button>
@@ -290,7 +439,7 @@ export function AuthForm({
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
+              className="absolute inset-y-0 right-0 flex items-center pr-3 text-stone-400 hover:text-slate-700"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
               {showPassword ? (
@@ -301,22 +450,33 @@ export function AuthForm({
             </button>
           </div>
         </div>
-        <input type="hidden" name="next" value={next ?? "/dashboard"} />
 
-        <SubmitButton label={mode === "login" ? "Sign in" : "Create account"} />
+        <SubmitButton
+          label={
+            mode === "login"
+              ? `Sign in as ${role === "HR" ? "Recruiter" : "Candidate"}`
+              : `Create ${role === "HR" ? "Recruiter" : "Candidate"} Account`
+          }
+        />
 
-        <p className="text-center text-sm text-slate-500">
+        <p className="text-center text-xs text-stone-500 pt-1">
           {mode === "login" ? (
             <>
               No account?{" "}
-              <Link href="/signup" className="text-brand-600 hover:underline">
+              <Link
+                href={`/signup?role=${role.toLowerCase()}`}
+                className="text-[#02A4EF] font-semibold hover:underline"
+              >
                 Sign up
               </Link>
             </>
           ) : (
             <>
               Already have an account?{" "}
-              <Link href="/login" className="text-brand-600 hover:underline">
+              <Link
+                href={`/login?role=${role.toLowerCase()}`}
+                className="text-[#02A4EF] font-semibold hover:underline"
+              >
                 Sign in
               </Link>
             </>
