@@ -11,7 +11,6 @@ import {
   EyeOff,
   Building2,
   GraduationCap,
-  KeyRound,
   ArrowRight,
   Sparkles,
 } from "lucide-react";
@@ -40,8 +39,6 @@ export function AuthForm({
 }) {
   const router = useRouter();
   const [role, setRole] = useState<"HR" | "CANDIDATE">(defaultRole);
-  const [inviteCode, setInviteCode] = useState("");
-  const [inviteError, setInviteError] = useState<string | null>(null);
 
   const action = mode === "login" ? signIn : signUp;
   const [state, formAction] = useFormState<AuthState, FormData>(
@@ -71,7 +68,10 @@ export function AuthForm({
     try {
       setIsGoogleLoading(true);
       const supabase = createClient();
-      const origin = window.location.origin;
+      const origin =
+        process.env.NEXT_PUBLIC_APP_URL && process.env.NEXT_PUBLIC_APP_URL.trim() !== ""
+          ? process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
+          : window.location.origin;
       const defaultDest = role === "CANDIDATE" ? "/candidate/dashboard" : "/dashboard";
       const destination =
         next && (role === "CANDIDATE" ? !next.startsWith("/dashboard") && !next.startsWith("/interview") : !next.startsWith("/candidate"))
@@ -101,26 +101,6 @@ export function AuthForm({
       setErrorMsg(err?.message || "Failed to initialize Google Sign In");
       setIsGoogleLoading(false);
     }
-  };
-
-  // Direct join handler for candidates with an invite code or link
-  const handleDirectJoin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setInviteError(null);
-    const cleaned = inviteCode.trim();
-    if (!cleaned) {
-      setInviteError("Please enter an interview code or invite link.");
-      return;
-    }
-
-    // If candidate pasted a full URL, extract the token / ID
-    let token = cleaned;
-    if (cleaned.includes("/join/")) {
-      const parts = cleaned.split("/join/");
-      token = parts[1]?.split("?")[0]?.split("/")[0] || cleaned;
-    }
-
-    router.push(`/join/${encodeURIComponent(token)}`);
   };
 
   // Sync error/message prop to local state and clear URL parameters
@@ -279,40 +259,6 @@ export function AuthForm({
         )}
       </div>
 
-      {/* Candidate Direct Join Option (for login mode) */}
-      {role === "CANDIDATE" && mode === "login" && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-left">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950 mb-1">
-            <KeyRound className="h-3.5 w-3.5 text-emerald-600" />
-            <span>Have an Interview Code or Link?</span>
-          </div>
-          <p className="text-[11px] text-emerald-800 mb-2.5">
-            Join your scheduled room directly without logging in:
-          </p>
-          <form onSubmit={handleDirectJoin} className="flex gap-2">
-            <input
-              type="text"
-              value={inviteCode}
-              onChange={(e) => {
-                setInviteCode(e.target.value);
-                setInviteError(null);
-              }}
-              placeholder="Paste code (e.g. cmv0kr...) or link"
-              className="w-full rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder:text-stone-400 outline-none focus:ring-2 focus:ring-emerald-400/30"
-            />
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs shrink-0"
-            >
-              <span>Join</span>
-              <ArrowRight className="h-3 w-3" />
-            </button>
-          </form>
-          {inviteError && (
-            <p className="mt-1.5 text-[11px] font-medium text-red-600">{inviteError}</p>
-          )}
-        </div>
-      )}
 
       {successMsg && (
         <p className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">

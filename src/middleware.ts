@@ -51,7 +51,21 @@ export async function middleware(request: NextRequest) {
   const userRole =
     user?.user_metadata?.role?.toUpperCase() === "CANDIDATE" ? "CANDIDATE" : "HR";
 
-  // 1. Protected HR areas (/dashboard, /interview/...)
+  // 1. First-time Google onboarding enforcement (ask first & last name)
+  if (
+    user &&
+    user.user_metadata?.needs_onboarding === true &&
+    !pathname.startsWith("/onboarding") &&
+    !pathname.startsWith("/api") &&
+    !pathname.startsWith("/auth")
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/onboarding";
+    url.searchParams.set("next", pathname);
+    return NextResponse.redirect(url);
+  }
+
+  // 2. Protected HR areas (/dashboard, /interview/...)
   const isHrProtected =
     pathname.startsWith("/dashboard") || pathname.startsWith("/interview");
 
@@ -72,8 +86,9 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 2. Protected Candidate areas (/candidate/dashboard)
-  const isCandidateProtected = pathname.startsWith("/candidate/dashboard");
+  // 3. Protected Candidate areas (/candidate, /join) — candidate login is mandatory!
+  const isCandidateProtected =
+    pathname.startsWith("/candidate") || pathname.startsWith("/join");
 
   if (isCandidateProtected) {
     if (!user) {
@@ -84,7 +99,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(url);
     }
     // If a signed-in HR accesses candidate dashboard, redirect to HR dashboard
-    if (userRole === "HR") {
+    if (userRole === "HR" && pathname.startsWith("/candidate")) {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
       url.search = "";

@@ -54,6 +54,9 @@ export function DevicePreflightCheck() {
 
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       const ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
+      }
       audioContextRef.current = ctx;
 
       const analyser = ctx.createAnalyser();
@@ -89,15 +92,22 @@ export function DevicePreflightCheck() {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
       }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 360 } },
-      });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: "user" },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      }
+
       streamRef.current = stream;
       setHasCamPermission(true);
       setIsCameraActive(true);
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        videoRef.current.muted = true;
         videoRef.current.play().catch(() => {});
       }
     } catch (err) {
@@ -107,10 +117,24 @@ export function DevicePreflightCheck() {
     }
   };
 
+  // Keep video element synced whenever isCameraActive changes
+  useEffect(() => {
+    if (isCameraActive && streamRef.current && videoRef.current) {
+      if (videoRef.current.srcObject !== streamRef.current) {
+        videoRef.current.srcObject = streamRef.current;
+      }
+      videoRef.current.muted = true;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [isCameraActive]);
+
   const stopCameraTest = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
     }
     setIsCameraActive(false);
   };
@@ -185,16 +209,29 @@ export function DevicePreflightCheck() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Camera Preview Tile */}
-        <div className="rounded-2xl border border-[#E8E4DD] bg-stone-900 overflow-hidden flex flex-col justify-between aspect-video relative text-white">
-          {isCameraActive ? (
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              className="w-full h-full object-cover transform -scale-x-100"
-            />
-          ) : (
+        <div className="rounded-2xl border border-[#E8E4DD] dark:border-slate-800 bg-stone-900 overflow-hidden flex flex-col justify-between aspect-video relative text-white">
+          <video
+            ref={(el) => {
+              (videoRef as any).current = el;
+              if (el && streamRef.current && el.srcObject !== streamRef.current) {
+                el.srcObject = streamRef.current;
+                el.muted = true;
+                el.play().catch(() => {});
+              }
+            }}
+            autoPlay
+            playsInline
+            muted
+            onLoadedMetadata={(e) => {
+              const v = e.target as HTMLVideoElement;
+              v.play().catch(() => {});
+            }}
+            className={`w-full h-full object-cover transform -scale-x-100 ${
+              isCameraActive ? "block" : "hidden"
+            }`}
+          />
+
+          {!isCameraActive && (
             <div className="my-auto flex flex-col items-center justify-center p-6 text-center text-stone-400">
               <div className="h-12 w-12 rounded-full bg-stone-800 flex items-center justify-center text-stone-400 mb-3">
                 <VideoOff className="h-6 w-6" />
@@ -236,15 +273,15 @@ export function DevicePreflightCheck() {
         {/* Audio & Speaker Checks */}
         <div className="flex flex-col justify-between space-y-4">
           {/* Microphone status & level meter */}
-          <div className="rounded-2xl border border-[#E8E4DD] bg-[#FAF9F6] p-4">
+          <div className="rounded-2xl border border-[#E8E4DD] dark:border-slate-800 bg-[#FAF9F6] dark:bg-slate-800/60 p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <div className="h-8 w-8 rounded-xl bg-[#02A4EF]/10 flex items-center justify-center text-[#02A4EF]">
                   <Mic className="h-4 w-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900">Microphone Input</h4>
-                  <p className="text-[11px] text-stone-500">
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">Microphone Input</h4>
+                  <p className="text-[11px] text-stone-500 dark:text-slate-400">
                     {hasMicPermission === true
                       ? "Microphone is connected and active"
                       : "Speak into your mic to test levels"}
@@ -256,7 +293,7 @@ export function DevicePreflightCheck() {
                 <button
                   type="button"
                   onClick={startMicTest}
-                  className="rounded-full bg-white border border-[#E5E0D8] text-slate-800 hover:bg-stone-50 px-3 py-1 text-xs font-semibold shadow-2xs"
+                  className="rounded-full bg-white dark:bg-slate-900 border border-[#E5E0D8] dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-stone-50 dark:hover:bg-slate-800 px-3 py-1 text-xs font-semibold shadow-2xs"
                 >
                   Enable Mic
                 </button>
@@ -265,11 +302,11 @@ export function DevicePreflightCheck() {
 
             {/* Live Audio Meter */}
             <div className="mt-3">
-              <div className="flex justify-between text-[10px] font-mono text-stone-500 mb-1">
+              <div className="flex justify-between text-[10px] font-mono text-stone-500 dark:text-slate-400 mb-1">
                 <span>Input Level</span>
                 <span>{audioLevel}%</span>
               </div>
-              <div className="h-2.5 w-full rounded-full bg-stone-200 overflow-hidden flex">
+              <div className="h-2.5 w-full rounded-full bg-stone-200 dark:bg-slate-700 overflow-hidden flex">
                 <div
                   className="h-full bg-gradient-to-r from-emerald-500 via-emerald-400 to-[#02A4EF] transition-all duration-75 rounded-full"
                   style={{ width: `${audioLevel}%` }}
@@ -279,14 +316,14 @@ export function DevicePreflightCheck() {
           </div>
 
           {/* Speaker Sound Test */}
-          <div className="rounded-2xl border border-[#E8E4DD] bg-[#FAF9F6] p-4 flex items-center justify-between">
+          <div className="rounded-2xl border border-[#E8E4DD] dark:border-slate-800 bg-[#FAF9F6] dark:bg-slate-800/60 p-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-xl bg-[#80BA01]/15 flex items-center justify-center text-[#689901]">
+              <div className="h-8 w-8 rounded-xl bg-[#80BA01]/15 flex items-center justify-center text-[#689901] dark:text-[#80BA01]">
                 <Volume2 className="h-4 w-4" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-900">Speaker / Headphones</h4>
-                <p className="text-[11px] text-stone-500">
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white">Speaker / Headphones</h4>
+                <p className="text-[11px] text-stone-500 dark:text-slate-400">
                   Ensure you can hear the AI interviewer clearly
                 </p>
               </div>
@@ -296,24 +333,24 @@ export function DevicePreflightCheck() {
               type="button"
               onClick={playSpeakerTest}
               disabled={isTestingAudio}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E5E0D8] hover:bg-stone-50 text-slate-800 px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition-all active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white dark:bg-slate-900 border border-[#E5E0D8] dark:border-slate-700 hover:bg-stone-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 px-3.5 py-1.5 text-xs font-semibold shadow-2xs transition-all active:scale-95"
             >
               <span>{isTestingAudio ? "Playing..." : "Play Sound"}</span>
             </button>
           </div>
 
           {/* Checklist Summary */}
-          <div className="rounded-2xl border border-stone-200 bg-white p-3.5 text-xs space-y-1.5 text-stone-600">
+          <div className="rounded-2xl border border-stone-200 dark:border-slate-800 bg-white dark:bg-slate-800/40 p-3.5 text-xs space-y-1.5 text-stone-600 dark:text-slate-300">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>WebRTC Sub-Second Video Supported</span>
             </div>
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Low-Latency Speech Recognition Active</span>
             </div>
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>Browser Proctoring Compatibility Verified</span>
             </div>
           </div>

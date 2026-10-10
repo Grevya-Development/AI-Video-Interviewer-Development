@@ -10,36 +10,36 @@ function getQualityMeta(quality: ConnectionQuality | undefined) {
     case ConnectionQuality.Excellent:
       return {
         label: "Excellent",
-        badgeColor: "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300",
-        dotColor: "bg-emerald-500",
+        badgeColor: "bg-slate-900/85 border-emerald-500/40 text-emerald-400",
+        dotColor: "bg-emerald-400",
         bars: 3,
       };
     case ConnectionQuality.Good:
       return {
         label: "Good",
-        badgeColor: "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300",
-        dotColor: "bg-emerald-500",
+        badgeColor: "bg-slate-900/85 border-emerald-500/40 text-emerald-400",
+        dotColor: "bg-emerald-400",
         bars: 2,
       };
     case ConnectionQuality.Poor:
       return {
         label: "Unstable",
-        badgeColor: "bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300",
-        dotColor: "bg-amber-500 animate-pulse",
+        badgeColor: "bg-slate-900/85 border-amber-500/40 text-amber-400",
+        dotColor: "bg-amber-400 animate-pulse",
         bars: 1,
       };
     case ConnectionQuality.Lost:
       return {
         label: "Disconnected",
-        badgeColor: "bg-red-50 dark:bg-red-950/50 border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300",
-        dotColor: "bg-red-500",
+        badgeColor: "bg-slate-900/85 border-red-500/40 text-red-400",
+        dotColor: "bg-red-400",
         bars: 0,
       };
     case ConnectionQuality.Unknown:
     default:
       return {
         label: "Checking",
-        badgeColor: "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300",
+        badgeColor: "bg-slate-900/85 border-white/10 text-slate-300",
         dotColor: "bg-slate-400",
         bars: 1,
       };
@@ -136,13 +136,13 @@ export function NetworkQualityBadge() {
         </div>
       ) : (
         <div
-          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold shadow-2xs transition-all backdrop-blur-md bg-slate-50/90 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
+          className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold shadow-2xs transition-all backdrop-blur-md bg-slate-900/85 border-white/10 text-slate-300"
           title="Waiting for candidate to join"
         >
-          <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-slate-300" />
-          <Activity className="h-3 w-3 text-slate-400" />
+          <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-amber-400 animate-pulse" />
+          <Activity className="h-3 w-3 text-amber-400" />
           <span className="text-[11px]">
-            <span className="font-bold">Candidate: </span>
+            <span className="font-bold text-slate-200">Candidate: </span>
             Waiting…
           </span>
         </div>

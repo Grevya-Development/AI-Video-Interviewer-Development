@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/prisma";
+import { getAppOrigin } from "@/lib/origin";
 
 export type AuthState = {
   error?: string;
@@ -21,10 +22,7 @@ export async function requestPasswordReset(
     return { error: "Email is required.", timestamp: Date.now() };
   }
 
-  const requestHeaders = headers();
-  const host = requestHeaders.get("x-forwarded-host") || requestHeaders.get("host") || "localhost:3000";
-  const protocol = requestHeaders.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
-  const origin = `${protocol}://${host}`;
+  const origin = getAppOrigin(headers());
 
   const supabase = createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -203,10 +201,7 @@ export async function signUp(
     };
   }
 
-  const requestHeaders = headers();
-  const host = requestHeaders.get("x-forwarded-host") || requestHeaders.get("host") || "localhost:3000";
-  const protocol = requestHeaders.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
-  const origin = `${protocol}://${host}`;
+  const origin = getAppOrigin(headers());
 
   const supabase = createClient();
   const { data, error } = await supabase.auth.signUp({

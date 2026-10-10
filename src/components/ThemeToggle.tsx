@@ -91,61 +91,36 @@ export function ThemeToggle({ className = "", showLabels = false }: ThemeToggleP
 
   const isDark = mounted ? theme === "dark" : false;
 
-  return (
-    <div className={`inline-flex items-center gap-2 ${className}`}>
-      {showLabels && (
+  const iconButton = (
+    <button
+      type="button"
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      onClick={toggleTheme}
+      className="p-2 rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-stone-100 dark:hover:bg-slate-800 transition-all duration-200 shadow-2xs hover:shadow-xs active:scale-90 focus:outline-none focus:ring-2 focus:ring-[#02A4EF]/50 flex items-center justify-center cursor-pointer shrink-0"
+      title={isDark ? "Switch to Light mode" : "Switch to Dark mode"}
+    >
+      {isDark ? (
+        <Moon className="h-4 w-4 text-[#02A4EF] transition-transform duration-300 hover:rotate-12" />
+      ) : (
+        <Sun className="h-4 w-4 text-amber-500 transition-transform duration-300 hover:rotate-45" />
+      )}
+    </button>
+  );
+
+  if (showLabels) {
+    return (
+      <div className={`inline-flex items-center gap-2 ${className}`}>
         <span className="text-xs font-medium text-stone-600 dark:text-slate-400 select-none">
           {isDark ? "Dark" : "Light"}
         </span>
-      )}
+        {iconButton}
+      </div>
+    );
+  }
 
-      {/* Sun & Moon Dual Pill Switch */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={isDark}
-        aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-        onClick={toggleTheme}
-        className={`group relative inline-flex h-8 w-16 items-center rounded-full p-1 transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#02A4EF] select-none shrink-0 cursor-pointer ${
-          isDark
-            ? "bg-[#111827] border border-slate-700/80 shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)]"
-            : "bg-[#ECE8E1] border border-[#DDD7CD] shadow-[inset_0_1.5px_3px_rgba(0,0,0,0.08)]"
-        }`}
-        title={isDark ? "Switch to Light mode" : "Switch to Dark mode"}
-      >
-        {/* Track Icons: Sun on left, Moon on right */}
-        <div className="absolute inset-0 flex items-center justify-between px-2 pointer-events-none">
-          <Sun
-            className={`h-3.5 w-3.5 transition-all duration-300 ${
-              isDark
-                ? "text-slate-500 opacity-40 scale-75"
-                : "text-amber-500 opacity-90 scale-100"
-            }`}
-          />
-          <Moon
-            className={`h-3.5 w-3.5 transition-all duration-300 ${
-              isDark
-                ? "text-sky-400 opacity-90 scale-100"
-                : "text-stone-400 opacity-40 scale-75"
-            }`}
-          />
-        </div>
-
-        {/* Sliding Indicator Knob */}
-        <span
-          className={`pointer-events-none relative flex h-6 w-6 items-center justify-center rounded-full transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] transform shadow-sm ${
-            isDark
-              ? "translate-x-8 bg-slate-900 border border-slate-700 shadow-[0_2px_8px_rgba(2,164,239,0.3)] text-sky-400"
-              : "translate-x-0 bg-white border border-[#DDD7CD] shadow-[0_2px_6px_rgba(0,0,0,0.12)] text-amber-500"
-          }`}
-        >
-          {isDark ? (
-            <Moon className="h-3.5 w-3.5 fill-sky-400/20 stroke-[2.2] animate-in spin-in-12 duration-200" />
-          ) : (
-            <Sun className="h-3.5 w-3.5 fill-amber-400/30 stroke-[2.2] animate-in spin-in-12 duration-200" />
-          )}
-        </span>
-      </button>
+  return (
+    <div className={`inline-flex items-center ${className}`}>
+      {iconButton}
     </div>
   );
 }

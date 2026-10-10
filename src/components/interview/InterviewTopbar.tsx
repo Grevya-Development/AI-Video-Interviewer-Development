@@ -94,7 +94,7 @@ export function InterviewTopbar({
     } catch {
       /* ignore endpoint network issues */
     }
-    router.push(`/interview/${sessionId}/evaluate`);
+    window.location.href = `/interview/${sessionId}/evaluate`;
   }
 
   return (
@@ -150,7 +150,7 @@ export function InterviewTopbar({
       {/* Confirmation Modal */}
       {showConfirmModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget && !ending) {
               setShowConfirmModal(false);
@@ -211,7 +211,7 @@ export function InterviewTopbar({
       {/* Flag Moment Modal */}
       {showFlagModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget && !flagging) {
               setShowFlagModal(false);

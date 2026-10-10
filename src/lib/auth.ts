@@ -42,7 +42,7 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   if (existing) {
     const updateData: Record<string, any> = {};
     if (avatarUrl && !existing.avatarUrl) updateData.avatarUrl = avatarUrl;
-    if (name && !existing.name) updateData.name = name;
+    if (name && !existing.name && !user.user_metadata?.needs_onboarding) updateData.name = name;
     if (rawRole && (rawRole === "CANDIDATE" || rawRole === "HR") && existing.role !== rawRole) {
       updateData.role = rawRole;
     }

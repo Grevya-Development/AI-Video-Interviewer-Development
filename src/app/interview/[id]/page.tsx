@@ -53,6 +53,15 @@ export default async function InterviewPage({
         startMs: t.startMs,
         endMs: t.endMs,
       }))}
+      policy={{
+        maxCandidates: session.maxCandidates,
+        requireAdmit: session.requireAdmit,
+        allowedEmails: session.allowedEmails,
+        screenShareRequirement: (session.screenShareRequirement as any) || "OPTIONAL",
+        cameraRequirement: (session.cameraRequirement as any) || "MANDATORY",
+        micRequirement: (session.micRequirement as any) || "MANDATORY",
+        fullscreenRequirement: (session.fullscreenRequirement as any) || "MANDATORY",
+      }}
     />
   );
 }

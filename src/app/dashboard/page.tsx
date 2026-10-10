@@ -14,6 +14,7 @@ import {
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { DashboardSessionList } from "@/components/dashboard/DashboardSessionList";
+import { DashboardHeaderActions } from "@/components/dashboard/DashboardHeaderActions";
 import { InterviewPresetsManager } from "@/components/dashboard/InterviewPresetsManager";
 import { GrevyaStripe } from "@/components/GrevyaStripe";
 
@@ -82,15 +83,7 @@ export default async function DashboardPage({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Link
-              href="/dashboard/new"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-slate-900 hover:bg-black dark:bg-[#02A4EF] dark:hover:bg-[#0188C8] text-white px-5 sm:px-6 py-2.5 text-xs font-semibold transition-all shadow-xs active:scale-95 w-full sm:w-auto"
-            >
-              <Plus className="h-3.5 w-3.5 text-[#02A4EF] dark:text-white" />
-              <span>New Interview</span>
-            </Link>
-          </div>
+          <DashboardHeaderActions currentUserEmail={user.email} />
         </div>
 
         {/* Grevya Bento Metrics Grid (2x2 on phone, 4 across on desktop) */}

@@ -133,7 +133,7 @@ export function MediaDeviceSelectButton({
 
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
-      {/* Unified Google Meet Style Split Button Pill */}
+      {/* Unified Meeting Split Button Pill */}
       <div
         className={`inline-flex items-center rounded-full transition-all duration-200 shadow-sm ${
           enabled

@@ -382,7 +382,7 @@ export function InterviewPresetsManager() {
 
       {/* Add Preset Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200 overflow-y-auto">
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200 overflow-y-auto">
           <div className="relative w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl border border-[#E5E0D8] dark:border-slate-800 bg-[#FAF9F6] dark:bg-slate-900 p-5 sm:p-7 shadow-2xl my-0 sm:my-8 max-h-[92vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-center justify-between pb-4 border-b border-[#E8E4DD] dark:border-slate-800">

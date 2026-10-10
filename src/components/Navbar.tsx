@@ -115,9 +115,9 @@ export function Navbar({ user }: NavbarProps) {
   const isCandidate = userData?.role === "CANDIDATE";
 
   // Navigation items:
-  // For Candidate: Candidate Portal, Device Check
+  // For Candidate: Candidate Portal, Hardware Check
   // For HR: Dashboard, New Interview
-  // For Guests: Home, Candidate Portal, Recruiter Sign In
+  // For Guests: Home, Features, About
   const navItems = userData
     ? isCandidate
       ? [
@@ -126,13 +126,118 @@ export function Navbar({ user }: NavbarProps) {
         ]
       : [
           { label: "Dashboard", href: "/dashboard" },
-          { label: "New Interview", href: "/dashboard/new" },
+          { label: "New", href: "/dashboard/new" },
         ]
     : [
         { label: "Home", href: "/" },
-        { label: "Candidate Portal", href: "/login?role=candidate" },
-        { label: "Recruiter Sign In", href: "/login?role=hr" },
+        { label: "Features", href: "/#capabilities" },
+        { label: "About", href: "/#about" },
       ];
+
+  // Active hash state to track in-page section anchors
+  const [activeHash, setActiveHash] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setActiveHash(window.location.hash || "");
+    }
+
+    const handleHashChange = () => {
+      setActiveHash(window.location.hash || "");
+    };
+
+    window.addEventListener("hashchange", handleHashChange);
+    return () => window.removeEventListener("hashchange", handleHashChange);
+  }, [pathname]);
+
+  // Scroll spy to dynamically update active section on landing and candidate dashboard
+  useEffect(() => {
+    if (pathname !== "/" && pathname !== "/candidate/dashboard") {
+      return;
+    }
+
+    const handleScrollSpy = () => {
+      const scrollPos = window.scrollY || document.documentElement.scrollTop || 0;
+
+      if (pathname === "/") {
+        // Near top of landing page: Home is active
+        if (scrollPos < 180) {
+          setActiveHash("");
+          return;
+        }
+
+        const aboutEl = document.getElementById("about");
+        const capEl = document.getElementById("capabilities");
+
+        if (aboutEl) {
+          const rect = aboutEl.getBoundingClientRect();
+          if (rect.top <= 260 && rect.bottom >= 140) {
+            setActiveHash("#about");
+            return;
+          }
+        }
+
+        if (capEl) {
+          const rect = capEl.getBoundingClientRect();
+          if (rect.top <= 260 && rect.bottom >= 140) {
+            setActiveHash("#capabilities");
+            return;
+          }
+        }
+      } else if (pathname === "/candidate/dashboard") {
+        if (scrollPos < 180) {
+          setActiveHash("");
+          return;
+        }
+
+        const deviceEl = document.getElementById("device-check");
+        if (deviceEl) {
+          const rect = deviceEl.getBoundingClientRect();
+          if (rect.top <= 260 && rect.bottom >= 140) {
+            setActiveHash("#device-check");
+            return;
+          }
+        }
+      }
+    };
+
+    window.addEventListener("scroll", handleScrollSpy, { passive: true });
+    handleScrollSpy();
+    return () => window.removeEventListener("scroll", handleScrollSpy);
+  }, [pathname]);
+
+  const isItemActive = (href: string) => {
+    const [itemPath, itemHash] = href.split("#");
+    const targetHash = itemHash ? `#${itemHash}` : "";
+
+    // If item link has a hash (e.g. /#capabilities, /#about, /candidate/dashboard#device-check)
+    if (targetHash) {
+      return pathname === itemPath && activeHash === targetHash;
+    }
+
+    // If item link has NO hash
+    if (pathname === itemPath) {
+      if (activeHash) {
+        const hasOtherMatchingHashItem = navItems.some((n) => {
+          const [, h] = n.href.split("#");
+          return h && `#${h}` === activeHash;
+        });
+        if (hasOtherMatchingHashItem) return false;
+      }
+      return true;
+    }
+
+    // For nested paths (e.g. /dashboard vs /dashboard/new)
+    if (itemPath !== "/" && pathname.startsWith(itemPath)) {
+      const hasExactMatch = navItems.some((n) => n.href === pathname);
+      if (hasExactMatch) {
+        return href === pathname;
+      }
+      return true;
+    }
+
+    return false;
+  };
 
   const brandDestination = userData
     ? isCandidate
@@ -189,22 +294,26 @@ export function Navbar({ user }: NavbarProps) {
             ) : (
               <nav className="hidden md:flex items-center gap-8 lg:gap-11 text-[14px]">
                 {navItems.map((item) => {
-                  const isActive = pathname === item.href;
+                  const isActive = isItemActive(item.href);
 
                   return (
                     <Link
                       key={item.label}
                       href={item.href}
+                      onClick={() => {
+                        const [, hash] = item.href.split("#");
+                        setActiveHash(hash ? `#${hash}` : "");
+                      }}
                       className={`relative py-1 font-medium transition-colors hover:text-slate-900 dark:hover:text-white ${isActive
                         ? "font-semibold text-slate-900 dark:text-white"
                         : "text-slate-600 dark:text-slate-300"
                         }`}
                     >
                       {item.label}
-                      {/* Active Underline Indicator matching brand blue theme */}
+                      {/* Active Underline Indicator matching brand blue theme (#02A4EF) */}
                       {isActive && (
                         <span
-                          className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-6 sm:w-7 h-[2.5px] bg-brand-600 rounded-full shadow-xs shadow-brand-500/40"
+                          className="absolute -bottom-1.5 inset-x-0 h-[2.5px] bg-[#02A4EF] rounded-full shadow-xs shadow-[#02A4EF]/50 transition-all duration-300"
                           aria-hidden="true"
                         />
                       )}
@@ -352,7 +461,7 @@ export function Navbar({ user }: NavbarProps) {
                               className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white transition-colors"
                             >
                               <PlusCircle className="h-3.5 w-3.5 text-stone-500 dark:text-stone-400" />
-                              <span>New Interview</span>
+                              <span>New</span>
                             </Link>
                           </>
                         )}
@@ -435,15 +544,30 @@ export function Navbar({ user }: NavbarProps) {
                 <ThemeToggle showLabels />
               </div>
 
-              {navItems.map((item) => (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className="px-3 py-2 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
-                >
-                  {item.label}
-                </Link>
-              ))}
+              {navItems.map((item) => {
+                const isActive = isItemActive(item.href);
+                return (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    onClick={() => {
+                      const [, hash] = item.href.split("#");
+                      setActiveHash(hash ? `#${hash}` : "");
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                      isActive
+                        ? "bg-[#02A4EF]/10 text-[#0178B4] dark:text-[#38BDF8] font-semibold"
+                        : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    {isActive && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#02A4EF]" />
+                    )}
+                  </Link>
+                );
+              })}
               <div className="border-t border-slate-200 dark:border-slate-800 my-2 pt-2">
                 {userData ? (
                   <>

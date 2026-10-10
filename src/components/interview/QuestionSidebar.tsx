@@ -34,9 +34,9 @@ export function QuestionSidebar({
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full max-h-full w-full flex-col min-h-0">
       {/* AI follow-up suggestion chip */}
-      <div className="border-b border-slate-200 dark:border-slate-800 p-3">
+      <div className="border-b border-slate-200 dark:border-slate-800 p-2.5 sm:p-3 shrink-0">
         {followupLoading ? (
           <div className="flex items-center gap-2 rounded-lg bg-brand-50 dark:bg-brand-950/40 px-3 py-2 text-sm text-brand-700 dark:text-brand-300">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -61,11 +61,7 @@ export function QuestionSidebar({
         )}
       </div>
 
-      <div className="border-b border-slate-200 dark:border-slate-800 px-4 py-2.5">
-        <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Questions</h2>
-      </div>
-
-      <ol className="flex-1 space-y-2 overflow-y-auto p-3">
+      <ol className="flex-1 min-h-0 space-y-2 overflow-y-auto p-2.5 sm:p-3">
         {questions.map((q, i) => (
           <li
             key={q.id}

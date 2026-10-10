@@ -15,6 +15,10 @@ html.dark {
   --border: 30 41 59;        /* Slate 800 #1E293B */
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 html,
 body {
   background-color: #FAF9F6;
@@ -201,7 +205,7 @@ html.dark .text-stone-400 {
   }
 }
 
-/* LiveKit responsive video styling: Google Meet natural proportional video (no distortion/stretching) */
+/* LiveKit responsive video styling: Natural proportional video (no distortion/stretching) */
 .participant-media-video,
 video.participant-media-video,
 .participant-media-video[data-orientation='landscape'],
@@ -209,7 +213,7 @@ video.participant-media-video,
 .lk-video-container video,
 .lk-participant-tile video {
   object-fit: cover !important;
-  object-position: center !important;
+  object-position: center 25% !important;
   width: 100% !important;
   height: 100% !important;
 }

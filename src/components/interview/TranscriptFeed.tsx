@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, MessageSquare, Download, X } from "lucide-react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { X, Subtitles } from "lucide-react";
 import type { TranscriptSegmentDTO } from "./types";
 
 function clock(ms: number) {
@@ -46,11 +46,16 @@ export function downloadTranscript(
   URL.revokeObjectURL(url);
 }
 
+/**
+ * Netflix-Style Live Subtitle Overlay Component
+ *
+ * Renders high-legibility captions on a clean white background
+ * that automatically disappear exactly 3 seconds after speech.
+ */
 export function TranscriptFeed({
   sessionId,
   initial,
-  jobTitle,
-  pollMs = 3000,
+  pollMs = 1500,
   onClose,
 }: {
   sessionId: string;
@@ -59,17 +64,50 @@ export function TranscriptFeed({
   pollMs?: number;
   onClose?: () => void;
 }) {
-  const [segments, setSegments] = useState<TranscriptSegmentDTO[]>(initial);
-  const [viewMode, setViewMode] = useState<"auto" | "off">("auto");
+  const [, setSegments] = useState<TranscriptSegmentDTO[]>(initial);
   const [latestSegment, setLatestSegment] = useState<TranscriptSegmentDTO | null>(null);
-  const [showPopup, setShowPopup] = useState(false);
+  const [showPopup, setShowPopup] = useState<boolean>(false);
+  const [justEnabled, setJustEnabled] = useState<boolean>(true);
 
   const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const prevCountRef = useRef<number>(initial.length);
+  const initialBadgeTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastShownKeyRef = useRef<string>(
+    initial.length > 0
+      ? (initial[initial.length - 1].id || `${initial[initial.length - 1].startMs}-${initial[initial.length - 1].text}`)
+      : ""
+  );
 
-  // Poll the transcript endpoint
+  const showSubtitle = useCallback((segment: TranscriptSegmentDTO) => {
+    setLatestSegment(segment);
+    setShowPopup(true);
+    setJustEnabled(false);
+
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+    }
+    hideTimerRef.current = setTimeout(() => {
+      setShowPopup(false);
+      hideTimerRef.current = null;
+    }, 3000); // Disappears in exactly 3 seconds
+  }, []);
+
+  // Initial 2s "Subtitles Active" indicator on first enable
+  useEffect(() => {
+    initialBadgeTimerRef.current = setTimeout(() => {
+      setJustEnabled(false);
+      initialBadgeTimerRef.current = null;
+    }, 2000);
+
+    return () => {
+      if (initialBadgeTimerRef.current) clearTimeout(initialBadgeTimerRef.current);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, []);
+
+  // Poll transcript endpoint for live segments without resetting the 3s hide timer
   useEffect(() => {
     let active = true;
+
     async function poll() {
       try {
         const res = await fetch(`/api/sessions/${sessionId}/transcript`, {
@@ -77,132 +115,74 @@ export function TranscriptFeed({
         });
         if (!res.ok) return;
         const data = await res.json();
-        if (active && Array.isArray(data.segments)) {
+
+        if (active && Array.isArray(data.segments) && data.segments.length > 0) {
           const newSegs: TranscriptSegmentDTO[] = data.segments;
           setSegments(newSegs);
 
-          // If new speech segment arrived or text changed
-          if (newSegs.length > 0) {
-            const sorted = newSegs.slice().sort((a, b) => a.startMs - b.startMs);
-            const newest = sorted[sorted.length - 1];
+          const sorted = newSegs.slice().sort((a, b) => a.startMs - b.startMs);
+          const newest = sorted[sorted.length - 1];
+          const segmentKey = newest.id || `${newest.startMs}-${newest.text}`;
 
-            if (newSegs.length > prevCountRef.current || newest.text !== latestSegment?.text) {
-              setLatestSegment(newest);
-              setShowPopup(true);
-
-              if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-              hideTimerRef.current = setTimeout(() => {
-                setShowPopup(false);
-              }, 4000); // Hide after 4 seconds
-            }
+          // Only trigger a new 3-second popup when a truly new segment appears
+          if (segmentKey !== lastShownKeyRef.current) {
+            lastShownKeyRef.current = segmentKey;
+            showSubtitle(newest);
           }
-          prevCountRef.current = newSegs.length;
         }
       } catch {
-        /* ignore */
+        /* ignore network errors during poll */
       }
     }
+
     poll();
-    const t = setInterval(poll, pollMs);
+    const interval = setInterval(poll, pollMs);
+
     return () => {
       active = false;
-      clearInterval(t);
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      clearInterval(interval);
     };
-  }, [sessionId, pollMs, latestSegment?.text]);
+  }, [sessionId, pollMs, showSubtitle]);
+
+  // If nothing to display, stay transparent and unobtrusive
+  if (!showPopup && !justEnabled) {
+    return null;
+  }
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-slate-900 rounded-xl overflow-hidden pointer-events-auto shadow-xl border border-slate-200/90 dark:border-slate-800">
-      {/* Header bar with controls */}
-      <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 bg-slate-50/80 dark:bg-slate-900/90">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-3.5 w-3.5 text-brand-600 dark:text-brand-400" />
-          <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Live Transcript</span>
+    <div className="flex flex-col items-center justify-center w-full select-none pointer-events-none transition-all duration-300 animate-in fade-in zoom-in-95">
+      {justEnabled && !showPopup ? (
+        <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/95 text-slate-800 text-xs font-semibold shadow-2xl border border-slate-200/90 backdrop-blur-md">
+          <Subtitles className="h-3.5 w-3.5 text-brand-600" />
+          <span>Subtitles Active (English)</span>
         </div>
-
-        <div className="flex items-center gap-1.5">
-          {/* Mode Switcher: Auto & Off only */}
-          <div className="flex items-center rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5 text-[11px] font-medium">
-            <button
-              type="button"
-              onClick={() => setViewMode("auto")}
-              className={`rounded px-2.5 py-0.5 transition-colors cursor-pointer ${
-                viewMode === "auto"
-                  ? "bg-white dark:bg-slate-700 text-brand-700 dark:text-brand-300 font-bold shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+      ) : showPopup && latestSegment ? (
+        <div className="relative group max-w-2xl px-4 py-2 sm:px-6 sm:py-2.5 rounded-xl bg-white/95 text-slate-900 text-center shadow-2xl border border-slate-200/90 backdrop-blur-md pointer-events-auto transition-all duration-200">
+          <p className="text-sm sm:text-base md:text-lg font-medium leading-relaxed tracking-wide text-slate-900">
+            <span
+              className={`font-bold mr-2 ${
+                latestSegment.speakerRole === "HR"
+                  ? "text-brand-600"
+                  : "text-emerald-600"
               }`}
-              title="Auto-display captions for 4 sec when speech is captured"
             >
-              Auto (4s)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setViewMode("off");
-                if (onClose) onClose();
-              }}
-              className={`rounded px-2.5 py-0.5 transition-colors cursor-pointer ${
-                viewMode === "off"
-                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-bold shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-              title="Turn off live transcript captions"
-            >
-              Off
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => downloadTranscript(segments, jobTitle)}
-            disabled={segments.length === 0}
-            className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors disabled:opacity-40 cursor-pointer"
-            title="Download transcript (.txt)"
-          >
-            <Download className="h-3.5 w-3.5" />
-          </button>
+              [{latestSegment.speakerRole === "HR" ? "Interviewer" : "Candidate"}]:
+            </span>
+            <span className="text-slate-800 font-semibold">{latestSegment.text}</span>
+          </p>
 
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="p-1 rounded-md text-slate-400 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer ml-0.5"
-              title="Close captions overlay"
+              className="absolute -top-2.5 -right-2.5 h-6 w-6 rounded-full bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity border border-slate-200 shadow-md cursor-pointer"
+              title="Turn off subtitles"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
-      </div>
-
-      {/* AUTO POPUP MODE (Displays 4-second caption popup when speech comes in) */}
-      {viewMode === "auto" && (
-        <div className="p-2.5 flex items-center justify-center min-h-[50px] relative">
-          {showPopup && latestSegment ? (
-            <div className="w-full max-w-lg rounded-lg bg-slate-900/90 text-white px-3.5 py-2 text-xs shadow-lg backdrop-blur-xs animate-in fade-in slide-in-from-bottom-2 duration-300">
-              <span
-                className={`font-semibold mr-1.5 ${
-                  latestSegment.speakerRole === "HR" ? "text-brand-300" : "text-amber-300"
-                }`}
-              >
-                {latestSegment.speakerRole === "HR" ? "Interviewer" : "Candidate"}:
-              </span>
-              <span className="text-slate-100">{latestSegment.text}</span>
-            </div>
-          ) : (
-            <p className="text-[11px] italic text-slate-400 dark:text-slate-500">
-              Captions appear automatically when speaking...
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* OFF MODE (When inside sidebar without onClose) */}
-      {viewMode === "off" && (
-        <div className="p-3 text-center text-xs text-slate-400 dark:text-slate-500 italic">
-          Captions are turned off. Click Auto (4s) to turn back on.
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

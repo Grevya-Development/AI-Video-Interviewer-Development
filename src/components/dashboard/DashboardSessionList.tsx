@@ -13,14 +13,18 @@ import {
   ExternalLink,
   HelpCircle,
   Sparkles,
+  Calendar,
+  CheckCircle2,
 } from "lucide-react";
 import { DeleteSessionButton } from "@/components/DeleteSessionButton";
+import { formatScheduledDateTime } from "@/components/NewSessionForm";
 
 interface SessionItem {
   id: string;
   jobTitle: string;
   status: "DRAFT" | "LIVE" | "ENDED";
   durationMinutes: number | null;
+  scheduledAt?: Date | string | null;
   reportToken: string | null;
   createdAt: Date | string;
   _count: { questions: number };
@@ -41,14 +45,14 @@ const statusConfig = {
     dot: "bg-emerald-500 animate-pulse",
   },
   DRAFT: {
-    label: "DRAFT",
-    badge: "bg-stone-100 text-stone-700 border-stone-200/80 font-medium",
-    dot: "bg-stone-400",
+    label: "SCHEDULED",
+    badge: "bg-sky-50 text-sky-700 border-sky-200/80 font-bold",
+    dot: "bg-[#02A4EF]",
   },
   ENDED: {
-    label: "COMPLETED",
-    badge: "bg-sky-50 text-sky-700 border-sky-200/80 font-medium",
-    dot: "bg-sky-500",
+    label: "ENDED",
+    badge: "bg-stone-100 text-stone-700 border-stone-200/80 font-medium",
+    dot: "bg-stone-400",
   },
 };
 
@@ -69,14 +73,21 @@ const decisionConfig = {
 
 export function DashboardSessionList({ sessions }: DashboardSessionListProps) {
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "LIVE" | "DRAFT" | "ENDED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"LIVE" | "SCHEDULED" | "ENDED">("LIVE");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Filter sessions based on search query and status filter
+  // Filter sessions based on search query and status tab (LIVE, SCHEDULED, ENDED)
   const filteredSessions = useMemo(() => {
     return sessions.filter((s) => {
       const matchesSearch = s.jobTitle.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesStatus = statusFilter === "ALL" || s.status === statusFilter;
+      let matchesStatus = false;
+      if (statusFilter === "LIVE") {
+        matchesStatus = s.status === "LIVE";
+      } else if (statusFilter === "SCHEDULED") {
+        matchesStatus = s.status === "DRAFT";
+      } else if (statusFilter === "ENDED") {
+        matchesStatus = s.status === "ENDED";
+      }
       return matchesSearch && matchesStatus;
     });
   }, [sessions, searchTerm, statusFilter]);
@@ -93,9 +104,8 @@ export function DashboardSessionList({ sessions }: DashboardSessionListProps) {
 
   const statusCounts = useMemo(() => {
     return {
-      ALL: sessions.length,
       LIVE: sessions.filter((s) => s.status === "LIVE").length,
-      DRAFT: sessions.filter((s) => s.status === "DRAFT").length,
+      SCHEDULED: sessions.filter((s) => s.status === "DRAFT").length,
       ENDED: sessions.filter((s) => s.status === "ENDED").length,
     };
   }, [sessions]);
@@ -104,29 +114,41 @@ export function DashboardSessionList({ sessions }: DashboardSessionListProps) {
     <div className="space-y-4">
       {/* Search & Filter Toolbar */}
       <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 items-stretch sm:items-center justify-between pt-2">
-        {/* Status Filter Tabs (segmented 4-col control on mobile, sleek inline pill on desktop, scrollbar hidden) */}
-        <div className="w-full sm:w-auto grid grid-cols-4 sm:flex items-center gap-1 sm:gap-1.5 p-1 rounded-full bg-white dark:bg-slate-900 border border-[#E5E0D8] dark:border-slate-800 shadow-2xs no-scrollbar overflow-x-auto">
-          {(["ALL", "LIVE", "DRAFT", "ENDED"] as const).map((tab) => {
-            const isActive = statusFilter === tab;
+        {/* Status Filter Tabs (Live, Scheduled, Ended) */}
+        <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center gap-1 sm:gap-1.5 p-1 rounded-full bg-white dark:bg-slate-900 border border-[#E5E0D8] dark:border-slate-800 shadow-2xs">
+          {(
+            [
+              { id: "LIVE", label: "Live" },
+              { id: "SCHEDULED", label: "Scheduled" },
+              { id: "ENDED", label: "Ended" },
+            ] as const
+          ).map((tab) => {
+            const isActive = statusFilter === tab.id;
             return (
               <button
-                key={tab}
+                key={tab.id}
                 type="button"
-                onClick={() => setStatusFilter(tab)}
-                className={`rounded-full px-2 sm:px-3.5 py-1.5 sm:py-1 text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap flex items-center justify-center gap-1 ${
+                onClick={() => setStatusFilter(tab.id)}
+                className={`rounded-full px-3.5 sm:px-4 py-1.5 sm:py-1 text-xs font-semibold transition-all whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer ${
                   isActive
                     ? "bg-slate-900 dark:bg-[#02A4EF] text-white shadow-xs"
                     : "text-stone-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#F3EFEA] dark:hover:bg-slate-800"
                 }`}
               >
-                <span>{tab === "ALL" ? "All" : tab.charAt(0) + tab.slice(1).toLowerCase()}</span>
-                {tab === "ALL" && <span className="hidden md:inline">Interviews</span>}
+                {tab.id === "LIVE" && (
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                  </span>
+                )}
+                {tab.id === "SCHEDULED" && <Calendar className="h-3 w-3 text-[#02A4EF]" />}
+                <span>{tab.label}</span>
                 <span
-                  className={`text-[10px] sm:text-[11px] rounded-full px-1.5 py-0.2 ${
+                  className={`text-[10px] sm:text-[11px] rounded-full px-1.5 py-0.2 font-bold tabular-nums ${
                     isActive ? "bg-white/20 text-white" : "bg-stone-200/70 dark:bg-slate-800 text-stone-600 dark:text-slate-300"
                   }`}
                 >
-                  {statusCounts[tab]}
+                  {statusCounts[tab.id]}
                 </span>
               </button>
             );
@@ -150,32 +172,45 @@ export function DashboardSessionList({ sessions }: DashboardSessionListProps) {
       {filteredSessions.length === 0 ? (
         <div className="rounded-3xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 p-8 sm:p-12 text-center shadow-2xs">
           <div className="h-12 w-12 rounded-2xl bg-stone-100 dark:bg-slate-800 flex items-center justify-center text-stone-400 dark:text-slate-400 mx-auto mb-4">
-            <Video className="h-6 w-6" />
+            {statusFilter === "SCHEDULED" ? (
+              <Calendar className="h-6 w-6 text-[#02A4EF]" />
+            ) : statusFilter === "LIVE" ? (
+              <Video className="h-6 w-6 text-emerald-500" />
+            ) : (
+              <CheckCircle2 className="h-6 w-6 text-stone-400" />
+            )}
           </div>
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">No interviews found</h3>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            {statusFilter === "LIVE"
+              ? "No live interviews"
+              : statusFilter === "SCHEDULED"
+              ? "No scheduled interviews"
+              : "No ended interviews"}
+          </h3>
           <p className="mt-1 text-xs text-stone-500 dark:text-slate-400 max-w-sm mx-auto">
-            {searchTerm || statusFilter !== "ALL"
-              ? "Try adjusting your search query or status filter to see sessions."
-              : "Launch your first autonomous interview session to invite candidates and generate AI dossiers."}
+            {searchTerm
+              ? "Try adjusting your search query to see sessions."
+              : statusFilter === "LIVE"
+              ? "You don't have any active live calls right now. Start an instant call or open a scheduled room!"
+              : statusFilter === "SCHEDULED"
+              ? "You don't have any upcoming scheduled interviews. Schedule one to send candidate links in advance."
+              : "Completed interview sessions will appear here once ended."}
           </p>
-          {searchTerm || statusFilter !== "ALL" ? (
+          {searchTerm ? (
             <button
               type="button"
-              onClick={() => {
-                setSearchTerm("");
-                setStatusFilter("ALL");
-              }}
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#02A4EF] hover:underline"
+              onClick={() => setSearchTerm("")}
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#02A4EF] hover:underline cursor-pointer"
             >
-              Reset filters
+              Clear search
             </button>
           ) : (
             <Link
-              href="/dashboard/new"
-              className="mt-5 inline-flex items-center gap-2 rounded-full bg-slate-900 dark:bg-[#02A4EF] text-white hover:bg-black dark:hover:bg-[#0188C8] px-6 py-2.5 text-xs font-semibold transition-all shadow-xs"
+              href="/dashboard/create"
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-slate-900 dark:bg-[#02A4EF] text-white hover:bg-black dark:hover:bg-[#0188C8] px-6 py-2.5 text-xs font-semibold transition-all shadow-xs cursor-pointer active:scale-95"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Create Interview</span>
+              <span>New</span>
             </Link>
           )}
         </div>
@@ -211,13 +246,16 @@ export function DashboardSessionList({ sessions }: DashboardSessionListProps) {
                       </span>
                     )}
 
-                    <span className="text-[10px] sm:text-[11px] text-stone-400 dark:text-slate-500 font-mono">
-                      {new Date(s.createdAt).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </span>
+                    {s.scheduledAt ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-[#02A4EF] dark:text-[#02A4EF] bg-[#02A4EF]/10 px-2.5 py-0.5 rounded-full border border-[#02A4EF]/20">
+                        <Calendar className="h-3 w-3" />
+                        <span>{formatScheduledDateTime(s.scheduledAt)}</span>
+                      </span>
+                    ) : (
+                      <span className="text-[10px] sm:text-[11px] text-stone-400 dark:text-slate-500 font-mono">
+                        {formatScheduledDateTime(s.createdAt)}
+                      </span>
+                    )}
                   </div>
 
                   <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-words">
@@ -263,24 +301,22 @@ export function DashboardSessionList({ sessions }: DashboardSessionListProps) {
                     className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-[#F4F0E8] dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-3.5 sm:px-4 py-2 text-xs font-semibold transition-all shadow-2xs active:scale-95 flex-1 sm:flex-initial"
                   >
                     <Video className="h-3.5 w-3.5 text-stone-600 dark:text-slate-400 shrink-0" />
-                    <span>{s.status === "ENDED" ? "Re-open" : "Open Room"}</span>
+                    <span>
+                      {s.status === "ENDED"
+                        ? "Re-open"
+                        : s.status === "DRAFT"
+                        ? "Open Room"
+                        : "Join Room"}
+                    </span>
                   </Link>
 
-                  {s.evaluation ? (
+                  {s.evaluation && (
                     <Link
                       href={`/r/${s.reportToken}`}
                       className="inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-900 dark:bg-[#02A4EF] hover:bg-black dark:hover:bg-[#0188C8] text-white px-3.5 sm:px-4 py-2 text-xs font-semibold transition-all shadow-2xs active:scale-95 flex-1 sm:flex-initial"
                     >
                       <FileBarChart className="h-3.5 w-3.5 text-[#02A4EF] dark:text-white shrink-0" />
                       <span>AI Dossier</span>
-                    </Link>
-                  ) : (
-                    <Link
-                      href={`/interview/${s.id}`}
-                      className="inline-flex items-center justify-center gap-1 rounded-full bg-[#02A4EF]/10 dark:bg-[#02A4EF]/20 hover:bg-[#02A4EF]/20 text-[#0079B8] dark:text-[#38BDF8] px-3.5 py-2 text-xs font-semibold transition-colors flex-1 sm:flex-initial"
-                    >
-                      <span>Evaluate</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
                     </Link>
                   )}
 

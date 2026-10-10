@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAppOrigin } from "@/lib/origin";
 
 export async function POST(request: Request) {
   const supabase = createClient();
@@ -11,20 +12,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   }
 
-  // Fallback for direct browser form POST: redirect to /login preserving forwarded host
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
-  const url = new URL("/login", request.url);
-  if (forwardedHost) {
-    const host = forwardedHost.split(",")[0].trim();
-    if (host.includes(":")) {
-      url.host = host;
-    } else {
-      url.hostname = host;
-      url.port = "";
-    }
-    url.protocol = forwardedProto.endsWith(":") ? forwardedProto : `${forwardedProto}:`;
-  }
+  // Fallback for direct browser form POST: redirect to /login preserving public origin
+  const origin = getAppOrigin(request.headers);
+  const url = new URL("/login", origin);
   return NextResponse.redirect(url, { status: 303 });
 }
 

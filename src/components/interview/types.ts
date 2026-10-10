@@ -29,4 +29,18 @@ export interface TokenResponse {
   roomName: string;
   identity: string;
   role: Role;
+  admitted?: boolean;
+  requireAdmit?: boolean;
+}
+
+export type RequirementLevel = "MANDATORY" | "OPTIONAL" | "NOT_ALLOWED";
+
+export interface SessionPolicy {
+  maxCandidates?: number | null;
+  requireAdmit: boolean;
+  allowedEmails?: string | null;
+  screenShareRequirement: RequirementLevel;
+  cameraRequirement: RequirementLevel;
+  micRequirement: RequirementLevel;
+  fullscreenRequirement: RequirementLevel;
 }
