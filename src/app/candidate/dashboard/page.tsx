@@ -1,22 +1,59 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { DevicePreflightCheck } from "@/components/candidate/DevicePreflightCheck";
 import { CandidateCodeJoiner } from "@/components/candidate/CandidateCodeJoiner";
+import { CandidateMeetingsList } from "@/components/candidate/CandidateMeetingsList";
 import {
   ShieldCheck,
   BookOpen,
 } from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 export default async function CandidateDashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?role=candidate");
   if (user.role === "HR") redirect("/dashboard");
 
+  let sessions: any[] = [];
+  try {
+    sessions = await prisma.session.findMany({
+      where: {
+        OR: [
+          {
+            participants: {
+              some: {
+                email: { equals: user.email, mode: "insensitive" },
+              },
+            },
+          },
+          {
+            allowedEmails: {
+              contains: user.email,
+              mode: "insensitive",
+            },
+          },
+        ],
+      },
+      include: {
+        _count: {
+          select: { questions: true, participants: true },
+        },
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+    });
+  } catch (err) {
+    console.error("[CandidateDashboardPage] Error fetching sessions:", err);
+  }
+
   return (
     <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 selection:bg-[#02A4EF]/25 selection:text-slate-900 pb-12 sm:pb-16">
-      <main className="mx-auto max-w-6xl px-3.5 sm:px-6 lg:px-8 pt-6 sm:pt-10">
+      <main className="mx-auto max-w-6xl px-3.5 sm:px-6 lg:px-8 pt-6 sm:pt-10 space-y-6 sm:space-y-8">
         {/* Top Candidate Portal Header */}
-        <div className="mb-6 sm:mb-8 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between border-b border-[#E8E4DD] dark:border-slate-800 pb-5 sm:pb-6">
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between border-b border-[#E8E4DD] dark:border-slate-800 pb-5 sm:pb-6">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1 text-[11px] font-semibold text-stone-700 dark:text-slate-300 shadow-2xs mb-2">
               <span className="h-1.5 w-1.5 rounded-full bg-[#80BA01]" />
@@ -44,13 +81,18 @@ export default async function CandidateDashboardPage() {
           </div>
         </div>
 
-        {/* 1. Quick Code Joiner Card */}
-        <div className="mb-6 sm:mb-8">
-          <CandidateCodeJoiner />
-        </div>
+        {/* 1. Candidate's Scheduled & Past Meetings List */}
+        <section>
+          <CandidateMeetingsList sessions={sessions} />
+        </section>
 
-        {/* 2. Interactive Pre-Flight Hardware Check */}
-        <section id="device-check" className="mb-8 sm:mb-10 scroll-mt-24">
+        {/* 2. Quick Code Joiner Card */}
+        <section>
+          <CandidateCodeJoiner />
+        </section>
+
+        {/* 3. Interactive Pre-Flight Hardware Check */}
+        <section id="device-check" className="scroll-mt-24">
           <DevicePreflightCheck />
         </section>
 

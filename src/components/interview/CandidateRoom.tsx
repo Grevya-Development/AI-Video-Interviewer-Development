@@ -922,10 +922,21 @@ function CandidateInner({
   if (disconnected) {
     return (
       <div className="flex h-[calc(100dvh-3.5rem)] flex-col items-center justify-center bg-slate-50 dark:bg-[#0B0F17] px-6 text-center text-slate-800 dark:text-slate-200">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 mb-4 shadow-lg shadow-emerald-500/10">
+          <CheckCircle2 className="h-8 w-8" />
+        </div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">This interview has ended</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-400">
-          Thank you for your time. You may close this window.
+        <p className="mt-2 text-slate-600 dark:text-slate-400 max-w-md text-sm leading-relaxed">
+          Thank you for completing your interview session for <span className="font-semibold text-slate-900 dark:text-white">{jobTitle}</span>. Your assessment status has been updated.
         </p>
+        <div className="mt-6 flex items-center gap-3">
+          <a
+            href="/candidate/dashboard"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-slate-900 dark:bg-[#02A4EF] hover:bg-black dark:hover:bg-[#0188C8] px-6 py-2.5 text-xs font-bold text-white shadow-md transition-all active:scale-95 cursor-pointer"
+          >
+            <span>Return to Candidate Dashboard</span>
+          </a>
+        </div>
       </div>
     );
   }

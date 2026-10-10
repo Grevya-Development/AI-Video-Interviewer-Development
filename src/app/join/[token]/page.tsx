@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { CandidateRoom } from "@/components/interview/CandidateRoom";
 import { ScheduledWaitingRoom } from "@/components/interview/ScheduledWaitingRoom";
 import { getCurrentUser } from "@/lib/auth";
-import { ShieldAlert, Users } from "lucide-react";
+import { ShieldAlert, Users, CheckCircle2, ArrowRight } from "lucide-react";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -52,13 +53,48 @@ export default async function JoinPage({
 
   if (!session) notFound();
 
+  // Auto-link candidate participant record if not yet linked
+  try {
+    const existing = await prisma.participant.findFirst({
+      where: { sessionId: session.id, email: user.email },
+    });
+    if (!existing) {
+      const candidateDisplayName = user.name || user.email.split("@")[0] || "Candidate";
+      await prisma.participant.create({
+        data: {
+          sessionId: session.id,
+          role: "CANDIDATE",
+          displayName: candidateDisplayName,
+          email: user.email,
+          admitted: !Boolean(session.requireAdmit),
+          identity: `candidate-${session.id}-${user.id}`,
+          joinedAt: new Date(),
+        },
+      });
+    }
+  } catch (err) {
+    // Non-fatal if raw query / schema conflict
+  }
+
   if (session.status === "ENDED") {
     return (
       <div className="flex h-[calc(100dvh-56px)] flex-col items-center justify-center bg-slate-50 dark:bg-[#0B0F17] px-6 text-center text-slate-900 dark:text-white">
-        <h1 className="text-2xl font-semibold">This interview has ended</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-400">
-          Thank you for your time. You may close this window.
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-stone-200 dark:bg-slate-800 text-stone-600 dark:text-slate-300 mb-4 shadow-sm">
+          <CheckCircle2 className="h-8 w-8 text-emerald-500" />
+        </div>
+        <h1 className="text-2xl font-bold">This interview has ended</h1>
+        <p className="mt-2 text-slate-600 dark:text-slate-400 max-w-md text-sm">
+          Thank you for completing your assessment session. You can review your scheduled and concluded interviews in your candidate dashboard.
         </p>
+        <div className="mt-6 flex items-center gap-3">
+          <Link
+            href="/candidate/dashboard"
+            className="inline-flex items-center gap-2 rounded-full bg-slate-900 dark:bg-[#02A4EF] hover:bg-black dark:hover:bg-[#0188C8] px-6 py-2.5 text-xs font-bold text-white shadow-md transition-all active:scale-95"
+          >
+            <span>Go to Candidate Dashboard</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
     );
   }
@@ -137,6 +173,8 @@ export default async function JoinPage({
         <ScheduledWaitingRoom
           jobTitle={session.jobTitle}
           scheduledAt={session.scheduledAt}
+          candidateToken={session.candidateToken}
+          sessionId={session.id}
         />
       );
     }

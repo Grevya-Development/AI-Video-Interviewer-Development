@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Calendar,
   Clock,
@@ -16,12 +18,17 @@ import {
   Lock,
   ArrowRight,
   ShieldCheck,
+  CalendarPlus,
+  LayoutDashboard,
+  Loader2,
 } from "lucide-react";
 import { formatScheduledDateTime } from "@/components/NewSessionForm";
 
 interface ScheduledWaitingRoomProps {
   jobTitle: string;
   scheduledAt: string | Date;
+  candidateToken?: string;
+  sessionId?: string;
   onUnlocked?: () => void;
 }
 
@@ -48,10 +55,15 @@ function calculateTimeRemaining(targetDate: Date): TimeRemaining {
 export function ScheduledWaitingRoom({
   jobTitle,
   scheduledAt,
+  candidateToken,
+  sessionId,
   onUnlocked,
 }: ScheduledWaitingRoomProps) {
+  const router = useRouter();
   const targetDate = useMemo(() => new Date(scheduledAt), [scheduledAt]);
   const [mounted, setMounted] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
   const [timeRemaining, setTimeRemaining] = useState<TimeRemaining>({
     days: 0,
     hours: 0,
@@ -180,6 +192,29 @@ export function ScheduledWaitingRoom({
     }
   };
 
+  const handleAddToDashboard = async () => {
+    setIsSaving(true);
+    try {
+      const token = candidateToken || sessionId;
+      if (token) {
+        await fetch("/api/candidate/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+      }
+      setSaveSuccess(true);
+      setTimeout(() => {
+        router.push("/candidate/dashboard");
+      }, 500);
+    } catch (err) {
+      console.error("[ScheduledWaitingRoom] Save error:", err);
+      router.push("/candidate/dashboard");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const formattedDateTime = formatScheduledDateTime(targetDate);
 
   return (
@@ -195,9 +230,19 @@ export function ScheduledWaitingRoom({
           </span>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-full border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
-          <Lock className="h-3.5 w-3.5" />
-          <span>Room Locked Until Start</span>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/candidate/dashboard"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-stone-50 dark:hover:bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-2xs transition-all"
+          >
+            <LayoutDashboard className="h-3.5 w-3.5 text-[#02A4EF]" />
+            <span className="hidden sm:inline">Candidate Dashboard</span>
+          </Link>
+
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <Lock className="h-3.5 w-3.5" />
+            <span>Room Locked Until Start</span>
+          </div>
         </div>
       </header>
 
@@ -216,7 +261,7 @@ export function ScheduledWaitingRoom({
             </h1>
             <p className="mt-2 text-sm text-stone-500 dark:text-slate-400">
               Your interview is scheduled for{" "}
-              <strong className="text-slate-900 dark:text-white font-semibold">
+              <strong suppressHydrationWarning className="text-slate-900 dark:text-white font-semibold">
                 {formattedDateTime}
               </strong>
               . This room will automatically unlock for candidates when the scheduled time arrives.
@@ -235,8 +280,11 @@ export function ScheduledWaitingRoom({
                 key={idx}
                 className="flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-2xs"
               >
-                <span className="font-mono text-2xl sm:text-4xl font-extrabold text-[#02A4EF] tabular-nums">
-                  {String(unit.val).padStart(2, "0")}
+                <span
+                  suppressHydrationWarning
+                  className="font-mono text-2xl sm:text-4xl font-extrabold text-[#02A4EF] tabular-nums"
+                >
+                  {mounted ? String(unit.val).padStart(2, "0") : "00"}
                 </span>
                 <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-stone-400 dark:text-slate-500 mt-1">
                   {unit.label}
@@ -258,7 +306,7 @@ export function ScheduledWaitingRoom({
             </ul>
           </div>
 
-          {/* Refresh Check Action */}
+          {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
             <button
               type="button"
@@ -274,9 +322,22 @@ export function ScheduledWaitingRoom({
               <RefreshCw className="h-4 w-4" />
               <span>Check In / Refresh Status</span>
             </button>
-            <span className="text-xs text-stone-400 dark:text-slate-500">
-              Live updates active
-            </span>
+
+            <button
+              type="button"
+              onClick={handleAddToDashboard}
+              disabled={isSaving}
+              className="inline-flex items-center justify-center gap-2 w-full sm:w-auto rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-stone-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 px-5 py-3 text-xs font-semibold transition-all shadow-2xs cursor-pointer active:scale-95 disabled:opacity-50"
+            >
+              {isSaving ? (
+                <Loader2 className="h-4 w-4 animate-spin text-[#02A4EF]" />
+              ) : saveSuccess ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              ) : (
+                <CalendarPlus className="h-4 w-4 text-[#02A4EF]" />
+              )}
+              <span>{saveSuccess ? "Added to Dashboard!" : "Add to Scheduled Meetings"}</span>
+            </button>
           </div>
         </div>
 

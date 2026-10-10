@@ -249,10 +249,10 @@ export function DashboardSessionList({ sessions }: DashboardSessionListProps) {
                     {s.scheduledAt ? (
                       <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-[#02A4EF] dark:text-[#02A4EF] bg-[#02A4EF]/10 px-2.5 py-0.5 rounded-full border border-[#02A4EF]/20">
                         <Calendar className="h-3 w-3" />
-                        <span>{formatScheduledDateTime(s.scheduledAt)}</span>
+                        <span suppressHydrationWarning>{formatScheduledDateTime(s.scheduledAt)}</span>
                       </span>
                     ) : (
-                      <span className="text-[10px] sm:text-[11px] text-stone-400 dark:text-slate-500 font-mono">
+                      <span suppressHydrationWarning className="text-[10px] sm:text-[11px] text-stone-400 dark:text-slate-500 font-mono">
                         {formatScheduledDateTime(s.createdAt)}
                       </span>
                     )}
