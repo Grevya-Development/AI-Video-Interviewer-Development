@@ -16,6 +16,7 @@ export default async function CandidateDashboardPage() {
   if (!user) redirect("/login?role=candidate");
   if (user.role === "HR") redirect("/dashboard");
 
+  const userEmail = (user.email || "").trim().toLowerCase();
   let sessions: any[] = [];
   try {
     sessions = await prisma.session.findMany({
@@ -24,19 +25,20 @@ export default async function CandidateDashboardPage() {
           {
             participants: {
               some: {
-                email: { equals: user.email, mode: "insensitive" },
+                email: { equals: userEmail, mode: "insensitive" },
               },
             },
           },
           {
             allowedEmails: {
-              contains: user.email,
+              contains: userEmail,
               mode: "insensitive",
             },
           },
         ],
       },
       include: {
+        evaluation: true,
         _count: {
           select: { questions: true, participants: true },
         },

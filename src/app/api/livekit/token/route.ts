@@ -58,14 +58,22 @@ export async function POST(req: Request) {
       let participant: any = null;
       try {
         const pRows = await prisma.$queryRawUnsafe<any[]>(
-          `SELECT * FROM "Participant" WHERE "sessionId" = $1 AND "role" = 'CANDIDATE' AND "email" = $2 LIMIT 1`,
+          `SELECT * FROM "Participant" 
+           WHERE "sessionId" = $1 AND "role" = 'CANDIDATE' AND ("email" = $2 OR "email" IS NULL OR "email" = '') 
+           ORDER BY (CASE WHEN "email" = $2 THEN 0 ELSE 1 END) ASC 
+           LIMIT 1`,
           session.id,
           user.email
         );
         if (pRows && pRows.length > 0) participant = pRows[0];
       } catch {
         participant = await prisma.participant.findFirst({
-          where: { sessionId: session.id, role: "CANDIDATE", email: user.email },
+          where: {
+            sessionId: session.id,
+            role: "CANDIDATE",
+            OR: [{ email: user.email }, { email: null }],
+          },
+          orderBy: { joinedAt: "asc" },
         }).catch(() => null);
       }
 
@@ -163,71 +171,55 @@ export async function POST(req: Request) {
     if (!sessionId)
       return NextResponse.json({ error: "sessionId required" }, { status: 400 });
 
-    let session: any = null;
-    try {
-      const rows = await prisma.$queryRawUnsafe<any[]>(
-        `SELECT * FROM "Session" WHERE "id" = $1 AND "ownerId" = $2 LIMIT 1`,
-        sessionId,
-        user.id
-      );
-      if (rows && rows.length > 0) session = rows[0];
-    } catch {
-      session = await prisma.session.findFirst({
-        where: { id: sessionId, ownerId: user.id },
-      }).catch(() => null);
-    }
+    const userEmail = (user.email || "").toLowerCase().trim();
+    let session: any = await prisma.session.findFirst({
+      where: {
+        id: sessionId,
+        OR: [
+          { ownerId: user.id },
+          ...(userEmail
+            ? [
+                { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+                { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+              ]
+            : []),
+        ],
+      },
+    }).catch(() => null);
 
     if (!session)
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return NextResponse.json({ error: "Not found or not authorized as an interviewer" }, { status: 404 });
 
-    const identity = `hr-${session.id}`;
+    const identity = `hr-${session.id}-${user.id}`;
 
-    let participant: any = null;
-    try {
-      const pRows = await prisma.$queryRawUnsafe<any[]>(
-        `SELECT * FROM "Participant" WHERE "sessionId" = $1 AND "role" = 'HR' LIMIT 1`,
-        session.id
-      );
-      if (pRows && pRows.length > 0) participant = pRows[0];
-    } catch {
-      participant = await prisma.participant.findFirst({
-        where: { sessionId: session.id, role: "HR" },
-      }).catch(() => null);
-    }
+    let participant = await prisma.participant.findFirst({
+      where: {
+        sessionId: session.id,
+        role: "HR",
+        OR: [
+          { email: user.email },
+          { identity },
+        ],
+      },
+    }).catch(() => null);
 
     if (!participant) {
-      try {
-        await prisma.$executeRawUnsafe(
-          `INSERT INTO "Participant" ("id", "sessionId", "role", "displayName", "identity", "joinedAt", "admitted")
-           VALUES (gen_random_uuid()::text, $1, 'HR'::"Role", $2, $3, NOW(), true)`,
-          session.id,
-          user.name ?? "Interviewer",
-          identity
-        );
-      } catch {
-        await prisma.participant.create({
-          data: {
-            sessionId: session.id,
-            role: "HR",
-            displayName: user.name ?? "Interviewer",
-            identity,
-            joinedAt: new Date(),
-          },
-        }).catch(() => {});
-      }
-    } else {
-      try {
-        await prisma.$executeRawUnsafe(
-          `UPDATE "Participant" SET "identity" = $1, "joinedAt" = NOW() WHERE "id" = $2`,
+      participant = await prisma.participant.create({
+        data: {
+          sessionId: session.id,
+          role: "HR",
+          displayName: user.name ?? "Interviewer",
+          email: user.email,
           identity,
-          participant.id
-        );
-      } catch {
-        await prisma.participant.update({
-          where: { id: participant.id },
-          data: { identity, joinedAt: new Date() },
-        }).catch(() => {});
-      }
+          admitted: true,
+          joinedAt: new Date(),
+        },
+      }).catch(() => null);
+    } else {
+      await prisma.participant.update({
+        where: { id: participant.id },
+        data: { identity, email: user.email, joinedAt: new Date() },
+      }).catch(() => null);
     }
 
     const token = await createLiveKitToken({

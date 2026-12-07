@@ -12,8 +12,20 @@ export async function GET(
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const userEmail = (user.email || "").toLowerCase().trim();
     const session = await prisma.session.findFirst({
-      where: { id: params.id, ownerId: user.id },
+      where: {
+        id: params.id,
+        OR: [
+          { ownerId: user.id },
+          ...(userEmail
+            ? [
+                { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+                { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+              ]
+            : []),
+      ],
+    },
       select: { id: true },
     });
     if (!session)

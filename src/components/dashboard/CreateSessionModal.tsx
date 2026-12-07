@@ -267,7 +267,7 @@ export function CreateSessionModal({
                 <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#02A4EF] group-hover:translate-x-1 transition-all shrink-0 mt-1" />
               </button>
 
-              {/* Option 2: Scheduled Interview (Guided Wizard) */}
+              {/* Option 2: Create Interview (Guided Wizard) */}
               <button
                 type="button"
                 onClick={() => {
@@ -281,10 +281,10 @@ export function CreateSessionModal({
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-[#02A4EF] transition-colors">
-                    Scheduled Interview
+                    Create Interview
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                    Configure step-by-step with custom question generation, strict full-screen & device requirements, and candidate email whitelisting.
+                    Configure step-by-step with custom question generation, schedule timing or start immediately, strict full-screen & device requirements, and candidate email whitelisting.
                   </p>
                 </div>
                 <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#02A4EF] group-hover:translate-x-1 transition-all shrink-0 mt-1" />

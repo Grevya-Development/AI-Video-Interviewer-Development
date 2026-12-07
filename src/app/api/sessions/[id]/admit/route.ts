@@ -17,19 +17,21 @@ export async function POST(
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  let session: any = null;
-  try {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT * FROM "Session" WHERE "id" = $1 AND "ownerId" = $2 LIMIT 1`,
-      params.id,
-      user.id
-    );
-    if (rows && rows.length > 0) session = rows[0];
-  } catch {
-    session = await prisma.session.findFirst({
-      where: { id: params.id, ownerId: user.id },
-    }).catch(() => null);
-  }
+  const userEmail = (user.email || "").toLowerCase().trim();
+  const session = await prisma.session.findFirst({
+    where: {
+      id: params.id,
+      OR: [
+        { ownerId: user.id },
+        ...(userEmail
+          ? [
+              { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+              { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+            ]
+          : []),
+      ],
+    },
+  }).catch(() => null);
   if (!session) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = await req.json().catch(() => ({}));

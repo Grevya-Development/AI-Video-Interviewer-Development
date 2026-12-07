@@ -90,8 +90,20 @@ export async function POST(req: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const userEmail = (user.email || "").toLowerCase().trim();
     session = await prisma.session.findFirst({
-      where: { id: sessionId, ownerId: user.id },
+      where: {
+        id: sessionId,
+        OR: [
+          { ownerId: user.id },
+          ...(userEmail
+            ? [
+                { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+                { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+              ]
+            : []),
+        ],
+      },
     });
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });

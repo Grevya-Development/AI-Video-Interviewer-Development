@@ -3,6 +3,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { sendCandidateInviteEmail, sendCoHostInviteEmail } from "@/lib/email";
+import { formatScheduledDateTime } from "@/lib/format";
 
 const createSchema = z.object({
   jobTitle: z.string().min(1, "Job title is required").max(200),
@@ -11,6 +13,7 @@ const createSchema = z.object({
   maxCandidates: z.union([z.number().int().positive().max(100), z.literal(0)]).nullable().optional(),
   requireAdmit: z.boolean().optional(),
   allowedEmails: z.string().nullable().optional(),
+  coHostEmails: z.string().nullable().optional(),
   screenShareRequirement: z.enum(["MANDATORY", "OPTIONAL", "NOT_ALLOWED"]).optional(),
   cameraRequirement: z.enum(["MANDATORY", "OPTIONAL", "NOT_ALLOWED"]).optional(),
   micRequirement: z.enum(["MANDATORY", "OPTIONAL", "NOT_ALLOWED"]).optional(),
@@ -19,13 +22,27 @@ const createSchema = z.object({
   questions: z.array(z.string()).optional().default([]),
 });
 
-// GET /api/sessions — list the current HR user's sessions.
+// GET /api/sessions — list the current HR user's sessions (owned or co-hosted).
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const userEmail = (user.email || "").toLowerCase().trim();
   const sessions = await prisma.session.findMany({
-    where: { ownerId: user.id },
+    where: {
+      OR: [
+        { ownerId: user.id },
+        { coHostEmails: { contains: userEmail, mode: "insensitive" } },
+        {
+          participants: {
+            some: {
+              email: { equals: userEmail, mode: "insensitive" },
+              role: "HR",
+            },
+          },
+        },
+      ],
+    },
     orderBy: { createdAt: "desc" },
     include: {
       _count: { select: { questions: true } },
@@ -69,6 +86,7 @@ export async function POST(req: Request) {
     maxCandidates,
     requireAdmit,
     allowedEmails,
+    coHostEmails,
     screenShareRequirement,
     cameraRequirement,
     micRequirement,
@@ -86,30 +104,23 @@ export async function POST(req: Request) {
     }
   }
 
-  // Validate allowedEmails: Prevent adding recruiter or host's own email
-  if (allowedEmails) {
-    const emailList = allowedEmails
-      .split(/[\s,;]+/)
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean);
+  // Parse candidate emails
+  const candidateEmailList = (allowedEmails || "")
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
 
-    if (user.email && emailList.includes(user.email.toLowerCase())) {
+  // Parse co-host emails
+  const coHostEmailList = (coHostEmails || "")
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+
+  // Validate allowedEmails: Prevent adding recruiter or host's own email to candidate whitelist
+  if (candidateEmailList.length > 0) {
+    if (user.email && candidateEmailList.includes(user.email.toLowerCase())) {
       return NextResponse.json(
         { error: "You cannot add your own email address to the candidate whitelist." },
-        { status: 400 },
-      );
-    }
-
-    const hrUsers = await prisma.user.findMany({
-      where: { role: "HR", email: { in: emailList } },
-      select: { email: true },
-    });
-
-    if (hrUsers.length > 0) {
-      return NextResponse.json(
-        {
-          error: `You cannot add recruiter/HR emails (${hrUsers.map((u) => u.email).join(", ")}) to the candidate whitelist.`,
-        },
         { status: 400 },
       );
     }
@@ -119,94 +130,98 @@ export async function POST(req: Request) {
     .map((text) => text.trim())
     .filter(Boolean);
 
-  try {
-    let session;
-    try {
-      session = await prisma.session.create({
-        data: {
-          jobTitle,
-          jobDescription,
-          durationMinutes: durationMinutes && durationMinutes > 0 ? durationMinutes : null,
-          maxCandidates: maxCandidates && maxCandidates > 0 ? maxCandidates : null,
-          requireAdmit: requireAdmit ?? false,
-          allowedEmails: allowedEmails ?? null,
-          screenShareRequirement: screenShareRequirement ?? "OPTIONAL",
-          cameraRequirement: cameraRequirement ?? "MANDATORY",
-          micRequirement: micRequirement ?? "MANDATORY",
-          fullscreenRequirement: fullscreenRequirement ?? "MANDATORY",
-          scheduledAt: scheduledDate,
-          ownerId: user.id,
-          questions: {
-            create: cleanedQuestions.map((text, i) => ({ text, order: i })),
-          },
-          participants: {
-            create: [
-              { role: "HR", displayName: user.name ?? "Interviewer" },
-              { role: "CANDIDATE", displayName: "Candidate" },
-            ],
-          },
-        },
-        include: { questions: true },
-      });
-    } catch (primaryErr: any) {
-      if (
-        primaryErr?.message?.includes("Unknown argument") ||
-        primaryErr?.message?.includes("requireAdmit") ||
-        primaryErr?.message?.includes("allowedEmails") ||
-        primaryErr?.message?.includes("scheduledAt")
-      ) {
-        console.warn("[api/sessions] Client schema mismatch; creating with base fields and applying SQL update...");
-        // 2. Base create using only universal columns
-        session = await prisma.session.create({
-          data: {
-            jobTitle,
-            jobDescription,
-            durationMinutes: durationMinutes && durationMinutes > 0 ? durationMinutes : null,
-            maxCandidates: maxCandidates && maxCandidates > 0 ? maxCandidates : null,
-            ownerId: user.id,
-            questions: {
-              create: cleanedQuestions.map((text, i) => ({ text, order: i })),
-            },
-            participants: {
-              create: [
-                { role: "HR", displayName: user.name ?? "Interviewer" },
-                { role: "CANDIDATE", displayName: "Candidate" },
-              ],
-            },
-          },
-          include: { questions: true },
-        });
+  // Build initial participants list
+  const initialParticipants: any[] = [
+    { role: "HR", displayName: user.name ?? "Interviewer", email: user.email },
+  ];
 
-        // 3. Update extra fields directly in PostgreSQL if columns exist
-        try {
-          await prisma.$executeRawUnsafe(
-            `UPDATE "Session" SET 
-              "requireAdmit" = COALESCE($1, false),
-              "allowedEmails" = $2,
-              "screenShareRequirement" = COALESCE($3, 'OPTIONAL'),
-              "cameraRequirement" = COALESCE($4, 'MANDATORY'),
-              "micRequirement" = COALESCE($5, 'MANDATORY'),
-              "fullscreenRequirement" = COALESCE($6, 'MANDATORY'),
-              "scheduledAt" = $7
-            WHERE "id" = $8`,
-            requireAdmit ?? false,
-            allowedEmails ?? null,
-            screenShareRequirement ?? "OPTIONAL",
-            cameraRequirement ?? "MANDATORY",
-            micRequirement ?? "MANDATORY",
-            fullscreenRequirement ?? "MANDATORY",
-            scheduledDate,
-            session.id,
-          );
-        } catch (sqlErr) {
-          console.warn("[api/sessions] Raw SQL update warning:", sqlErr);
-        }
-      } else {
-        throw primaryErr;
+  // Add candidate participants if emails provided
+  if (candidateEmailList.length > 0) {
+    candidateEmailList.forEach((email) => {
+      initialParticipants.push({
+        role: "CANDIDATE",
+        displayName: email.split("@")[0],
+        email,
+        admitted: !Boolean(requireAdmit),
+      });
+    });
+  }
+
+  // Add co-host HR participants
+  if (coHostEmailList.length > 0) {
+    coHostEmailList.forEach((email) => {
+      if (email !== user.email?.toLowerCase()) {
+        initialParticipants.push({
+          role: "HR",
+          displayName: email.split("@")[0],
+          email,
+          admitted: true,
+        });
       }
+    });
+  }
+
+  try {
+    const session = await prisma.session.create({
+      data: {
+        jobTitle,
+        jobDescription,
+        durationMinutes: durationMinutes && durationMinutes > 0 ? durationMinutes : null,
+        maxCandidates: maxCandidates && maxCandidates > 0 ? maxCandidates : null,
+        requireAdmit: requireAdmit ?? false,
+        allowedEmails: candidateEmailList.length > 0 ? candidateEmailList.join(", ") : null,
+        coHostEmails: coHostEmailList.length > 0 ? coHostEmailList.join(", ") : null,
+        screenShareRequirement: screenShareRequirement ?? "OPTIONAL",
+        cameraRequirement: cameraRequirement ?? "MANDATORY",
+        micRequirement: micRequirement ?? "MANDATORY",
+        fullscreenRequirement: fullscreenRequirement ?? "MANDATORY",
+        scheduledAt: scheduledDate,
+        ownerId: user.id,
+        questions: {
+          create: cleanedQuestions.map((text, i) => ({ text, order: i })),
+        },
+        participants: {
+          create: initialParticipants,
+        },
+      },
+      include: { questions: true },
+    });
+
+    const origin = process.env.NEXT_PUBLIC_APP_URL || (req.headers.get("origin") ?? "http://localhost:3000");
+
+    // Automatically send candidate invite emails asynchronously
+    if (candidateEmailList.length > 0) {
+      const joinUrl = `${origin}/join/${session.candidateToken}`;
+      const scheduledAtFormatted = formatScheduledDateTime(session.scheduledAt);
+      candidateEmailList.forEach((email) => {
+        sendCandidateInviteEmail({
+          candidateEmail: email,
+          jobTitle: session.jobTitle,
+          scheduledAtFormatted,
+          joinUrl,
+          durationMinutes: session.durationMinutes,
+          hostName: user.name || user.email,
+        }).catch((e) => console.error(`Failed to send invite to candidate ${email}:`, e));
+      });
+    }
+
+    // Automatically send co-host invite emails asynchronously
+    if (coHostEmailList.length > 0) {
+      const hostUrl = `${origin}/interview/${session.id}`;
+      const scheduledAtFormatted = formatScheduledDateTime(session.scheduledAt);
+      coHostEmailList.forEach((email) => {
+        sendCoHostInviteEmail({
+          coHostEmail: email,
+          jobTitle: session.jobTitle,
+          scheduledAtFormatted,
+          hostUrl,
+          hostName: user.name || user.email,
+        }).catch((e) => console.error(`Failed to send invite to co-host ${email}:`, e));
+      });
     }
 
     revalidatePath("/dashboard");
+    revalidatePath("/candidate/dashboard");
 
     return NextResponse.json({ session }, { status: 201 });
   } catch (err: any) {

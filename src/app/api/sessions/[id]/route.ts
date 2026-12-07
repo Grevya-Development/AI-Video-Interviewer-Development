@@ -5,24 +5,31 @@ import { RoomServiceClient } from "livekit-server-sdk";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 
-async function ownedSession(id: string, userId: string) {
+async function authorizedSession(id: string, user: { id: string; email?: string | null }) {
+  const userEmail = (user.email || "").toLowerCase().trim();
   try {
     const s = await prisma.session.findFirst({
-      where: { id, ownerId: userId },
-      select: { id: true, ownerId: true, roomName: true },
+      where: {
+        id,
+        OR: [
+          { ownerId: user.id },
+          ...(userEmail
+            ? [
+                { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+                { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+              ]
+            : []),
+        ],
+      },
+      select: { id: true, ownerId: true, roomName: true, coHostEmails: true },
     });
     return s;
   } catch {
-    const rows = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT "id", "ownerId", "roomName" FROM "Session" WHERE "id" = $1 AND "ownerId" = $2 LIMIT 1`,
-      id,
-      userId
-    );
-    return rows[0] || null;
+    return null;
   }
 }
 
-// GET /api/sessions/:id — full session detail for the owner.
+// GET /api/sessions/:id — full session detail for owner or co-host.
 export async function GET(
   _req: Request,
   { params }: { params: { id: string } },
@@ -30,8 +37,20 @@ export async function GET(
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const userEmail = (user.email || "").toLowerCase().trim();
   const session = await prisma.session.findFirst({
-    where: { id: params.id, ownerId: user.id },
+    where: {
+      id: params.id,
+      OR: [
+        { ownerId: user.id },
+        ...(userEmail
+          ? [
+              { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+              { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+            ]
+          : []),
+      ],
+    },
     include: {
       questions: { orderBy: { order: "asc" } },
       participants: true,
@@ -64,8 +83,8 @@ export async function PATCH(
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const isOwned = await ownedSession(params.id, user.id);
-    if (!isOwned) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const isAuthorized = await authorizedSession(params.id, user);
+    if (!isAuthorized) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
     const body = await req.json().catch(() => null);
     if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
@@ -190,7 +209,7 @@ export async function DELETE(
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const session = await ownedSession(params.id, user.id);
+  const session = await authorizedSession(params.id, user);
   if (!session) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL || "";

@@ -205,11 +205,11 @@ export function ScheduledWaitingRoom({
       }
       setSaveSuccess(true);
       setTimeout(() => {
-        router.push("/candidate/dashboard");
-      }, 500);
+        window.location.href = "/candidate/dashboard";
+      }, 400);
     } catch (err) {
       console.error("[ScheduledWaitingRoom] Save error:", err);
-      router.push("/candidate/dashboard");
+      window.location.href = "/candidate/dashboard";
     } finally {
       setIsSaving(false);
     }

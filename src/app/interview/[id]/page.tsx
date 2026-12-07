@@ -13,8 +13,20 @@ export default async function InterviewPage({
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=/interview/${params.id}`);
 
+  const userEmail = (user.email || "").toLowerCase().trim();
   const session = await prisma.session.findFirst({
-    where: { id: params.id, ownerId: user.id },
+    where: {
+      id: params.id,
+      OR: [
+        { ownerId: user.id },
+        ...(userEmail
+          ? [
+              { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+              { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+            ]
+          : []),
+      ],
+    },
     include: {
       questions: { orderBy: { order: "asc" } },
       transcript: { orderBy: { startMs: "asc" } },

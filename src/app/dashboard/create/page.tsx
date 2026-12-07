@@ -78,7 +78,7 @@ export default async function CreateInterviewTypePage() {
             </div>
           </Link>
 
-          {/* Card 2: Scheduled Interview */}
+          {/* Card 2: Create Interview (Guided Wizard) */}
           <Link
             href="/dashboard/new"
             className="group flex flex-col justify-between rounded-3xl border border-[#E5E0D8] dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900 p-6 sm:p-7 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-200"
@@ -88,10 +88,10 @@ export default async function CreateInterviewTypePage() {
                 <Calendar className="h-6 w-6" />
               </div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white group-hover:text-[#02A4EF] transition-colors">
-                Scheduled Interview
+                Create Interview
               </h2>
               <p className="mt-2 text-xs text-stone-500 dark:text-slate-400 leading-relaxed">
-                Set a future start date and time. Candidate access is securely locked until the scheduled time arrives. Includes custom questions, strict proctoring, and whitelist gating.
+                Configure step-by-step with custom question generation, schedule timing or start immediately, proctoring guardrails, and candidate email whitelisting.
               </p>
             </div>
 

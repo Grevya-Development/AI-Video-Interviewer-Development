@@ -27,6 +27,7 @@ export interface CandidateSessionItem {
   jobDescription?: string | null;
   status: "DRAFT" | "LIVE" | "ENDED";
   candidateToken: string;
+  reportToken?: string;
   scheduledAt: string | Date | null;
   startedAt: string | Date | null;
   endedAt: string | Date | null;
@@ -37,6 +38,15 @@ export interface CandidateSessionItem {
   screenShareRequirement?: string;
   fullscreenRequirement?: string;
   requireAdmit?: boolean;
+  evaluation?: {
+    id: string;
+    decision: "HIRE" | "HOLD" | "REJECT";
+    overallScore: number;
+    candidateFeedback?: string | null;
+    strengths?: string[];
+    gaps?: string[];
+    shareWithCandidate?: boolean;
+  } | null;
   _count?: {
     questions: number;
     participants: number;
@@ -176,20 +186,20 @@ export function CandidateMeetingsList({ sessions }: CandidateMeetingsListProps) 
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3.5">
+        <div className="grid grid-cols-1 gap-4">
           {displayedSessions.map((s) => {
             const isEnded = s.status === "ENDED";
             const isLive = s.status === "LIVE";
-            const isScheduled = s.status === "DRAFT";
+            const hasSharedResult = Boolean(isEnded && s.evaluation && s.evaluation.shareWithCandidate);
 
             return (
               <div
                 key={s.id}
-                className="group relative rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-2xs hover:shadow-md hover:border-[#02A4EF]/30 dark:hover:border-[#02A4EF]/40 transition-all"
+                className="group relative rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-2xs hover:shadow-md hover:border-[#02A4EF]/30 dark:hover:border-[#02A4EF]/40 transition-all"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   {/* Left info */}
-                  <div className="space-y-2 flex-1 min-w-0">
+                  <div className="space-y-2.5 flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       {/* Status Badge */}
                       {isEnded ? (
@@ -209,7 +219,7 @@ export function CandidateMeetingsList({ sessions }: CandidateMeetingsListProps) 
                         </span>
                       )}
 
-                      {/* Scheduled / Ended Date (Date Month Year Hour Minutes) */}
+                      {/* Scheduled / Ended Date */}
                       {s.scheduledAt ? (
                         <span
                           suppressHydrationWarning
@@ -233,6 +243,14 @@ export function CandidateMeetingsList({ sessions }: CandidateMeetingsListProps) 
                           <span>Created {formatScheduledDateTime(s.createdAt)}</span>
                         </span>
                       )}
+
+                      {/* Evaluation score badge if shared */}
+                      {hasSharedResult && s.evaluation && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800/50">
+                          <Sparkles className="h-3 w-3 text-emerald-600" />
+                          <span>Evaluation Score: {s.evaluation.overallScore}/100</span>
+                        </span>
+                      )}
                     </div>
 
                     {/* Job Title */}
@@ -240,71 +258,107 @@ export function CandidateMeetingsList({ sessions }: CandidateMeetingsListProps) 
                       {s.jobTitle}
                     </h3>
 
+                    {/* Published Result Snippet for candidate if shared */}
+                    {hasSharedResult && s.evaluation && (
+                      <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-3 text-xs space-y-1.5 mt-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-emerald-900 dark:text-emerald-300">
+                            Assessment Feedback Received
+                          </span>
+                          <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                            Score: {s.evaluation.overallScore}%
+                          </span>
+                        </div>
+                        {s.evaluation.candidateFeedback && (
+                          <p className="text-stone-700 dark:text-slate-300 text-[11px] line-clamp-2 leading-relaxed">
+                            {s.evaluation.candidateFeedback}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     {/* Requirements / Specs pills */}
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 dark:text-slate-400 pt-0.5">
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3 w-3 text-stone-400" />
-                        <span>{s.durationMinutes ? `${s.durationMinutes} min target` : "Open duration"}</span>
-                      </span>
-
-                      {s.cameraRequirement === "MANDATORY" && (
-                        <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                          <Camera className="h-3 w-3" />
-                          <span>Webcam Required</span>
+                    {!isEnded && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500 dark:text-slate-400 pt-0.5">
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-3 w-3 text-stone-400" />
+                          <span>{s.durationMinutes ? `${s.durationMinutes} min target` : "Open duration"}</span>
                         </span>
-                      )}
 
-                      {s.micRequirement === "MANDATORY" && (
-                        <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400 font-medium">
-                          <Mic className="h-3 w-3" />
-                          <span>Mic Required</span>
-                        </span>
-                      )}
+                        {s.cameraRequirement === "MANDATORY" && (
+                          <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                            <Camera className="h-3 w-3" />
+                            <span>Webcam Required</span>
+                          </span>
+                        )}
 
-                      {s.fullscreenRequirement === "MANDATORY" && (
-                        <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium">
-                          <Maximize2 className="h-3 w-3" />
-                          <span>Fullscreen Guard</span>
-                        </span>
-                      )}
-                    </div>
+                        {s.micRequirement === "MANDATORY" && (
+                          <span className="flex items-center gap-1 text-blue-600 dark:text-blue-400 font-medium">
+                            <Mic className="h-3 w-3" />
+                            <span>Mic Required</span>
+                          </span>
+                        )}
+
+                        {s.fullscreenRequirement === "MANDATORY" && (
+                          <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-medium">
+                            <Maximize2 className="h-3 w-3" />
+                            <span>Fullscreen Guard</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Right Actions */}
                   <div className="flex items-center gap-2 sm:self-center shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => copyJoinLink(s.candidateToken)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-stone-50 dark:hover:bg-slate-700 text-stone-700 dark:text-slate-200 px-3.5 py-2 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
-                      title="Copy Interview Join Link"
-                    >
-                      {copiedToken === s.candidateToken ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          <span className="text-emerald-600">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5 text-stone-400" />
-                          <span>Copy Link</span>
-                        </>
-                      )}
-                    </button>
-
                     {!isEnded ? (
-                      <Link
-                        href={`/join/${encodeURIComponent(s.candidateToken)}`}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-900 dark:bg-[#02A4EF] hover:bg-black dark:hover:bg-[#0188C8] text-white px-5 py-2 text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
-                      >
-                        <Video className="h-3.5 w-3.5 text-[#02A4EF] dark:text-white" />
-                        <span>{isLive ? "Join Live Room" : "Enter Waiting Room"}</span>
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </Link>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => copyJoinLink(s.candidateToken)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-800 hover:bg-stone-50 dark:hover:bg-slate-700 text-stone-700 dark:text-slate-200 px-3.5 py-2 text-xs font-semibold transition-all shadow-2xs cursor-pointer"
+                          title="Copy Interview Join Link"
+                        >
+                          {copiedToken === s.candidateToken ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              <span className="text-emerald-600">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5 text-stone-400" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </button>
+
+                        <Link
+                          href={`/join/${encodeURIComponent(s.candidateToken)}`}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-900 dark:bg-[#02A4EF] hover:bg-black dark:hover:bg-[#0188C8] text-white px-5 py-2 text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer"
+                        >
+                          <Video className="h-3.5 w-3.5 text-[#02A4EF] dark:text-white" />
+                          <span>{isLive ? "Join Live Room" : "Enter Waiting Room"}</span>
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-stone-100 dark:bg-slate-800/80 text-stone-500 dark:text-slate-400 text-xs font-semibold">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                        <span>Concluded</span>
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {hasSharedResult && s.reportToken ? (
+                          <Link
+                            href={`/r/${encodeURIComponent(s.reportToken)}`}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>View Full Dossier</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </Link>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-stone-100 dark:bg-slate-800/80 text-stone-500 dark:text-slate-400 text-xs font-semibold">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                            <span>Under Review</span>
+                          </span>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

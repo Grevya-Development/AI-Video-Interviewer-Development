@@ -8,7 +8,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 // Increment version whenever schema changes to bust Next.js dev server cache
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 9;
 
 export const prisma =
   globalForPrisma.prisma && globalForPrisma.prismaVersion === SCHEMA_VERSION

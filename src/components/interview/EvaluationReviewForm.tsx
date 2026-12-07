@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -16,6 +16,10 @@ import {
   FileText,
   Save,
   Clock,
+  Send,
+  Users,
+  User,
+  Check,
 } from "lucide-react";
 
 import { RUBRIC_DIMENSIONS } from "@/lib/rubric";
@@ -43,6 +47,14 @@ interface FlagItem {
   label: string | null;
 }
 
+interface ParticipantItem {
+  id: string;
+  displayName: string;
+  email: string | null;
+  role: "HR" | "CANDIDATE";
+  identity: string | null;
+}
+
 interface InitialEvaluation {
   decision: "HIRE" | "HOLD" | "REJECT";
   overallScore: number;
@@ -51,12 +63,18 @@ interface InitialEvaluation {
   gaps: string[];
   candidateFeedback: string;
   dimensionScores?: any;
+  shareWithCandidate?: boolean;
+  candidateEmail?: string | null;
+  candidateName?: string | null;
+  candidateEvaluations?: Record<string, any>;
 }
 
 interface Props {
   sessionId: string;
   jobTitle: string;
   reportToken: string;
+  allowedEmails?: string | null;
+  participants?: ParticipantItem[];
   questions: Question[];
   transcript: TranscriptSegment[];
   flags: FlagItem[];
@@ -67,6 +85,8 @@ export function EvaluationReviewForm({
   sessionId,
   jobTitle,
   reportToken,
+  allowedEmails,
+  participants,
   questions,
   transcript,
   flags,
@@ -74,31 +94,119 @@ export function EvaluationReviewForm({
 }: Props) {
   const router = useRouter();
 
-  // HR Evaluation State
+  // 1. Build Candidate List
+  const candidateList = useMemo(() => {
+    const list: Array<{ id: string; displayName: string; email: string | null; key: string }> = [];
+    const seen = new Set<string>();
+
+    const candidateParticipants = (participants || []).filter((p) => p.role === "CANDIDATE");
+
+    // Distinguish between actual candidates (with email, non-default name, or participant id) vs empty unlinked placeholders
+    const realCandidates = candidateParticipants.filter((p) => {
+      const hasEmail = Boolean(p.email && p.email.trim().length > 0);
+      const hasCustomName = Boolean(p.displayName && p.displayName.trim() !== "Candidate");
+      return hasEmail || hasCustomName;
+    });
+
+    const candidatesToProcess = realCandidates.length > 0 ? realCandidates : candidateParticipants;
+
+    candidatesToProcess.forEach((p) => {
+      const key = (p.email || p.id || p.displayName).toLowerCase().trim();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push({
+          id: p.id,
+          displayName: p.displayName || "Candidate",
+          email: p.email || null,
+          key,
+        });
+      }
+    });
+
+    if (allowedEmails) {
+      allowedEmails
+        .split(/[\s,;]+/)
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+        .forEach((email) => {
+          if (!seen.has(email)) {
+            seen.add(email);
+            list.push({
+              id: email,
+              displayName: email.split("@")[0] || "Candidate",
+              email,
+              key: email,
+            });
+          }
+        });
+    }
+
+    if (list.length === 0) {
+      list.push({
+        id: "default",
+        displayName: "Candidate",
+        email: null,
+        key: "default",
+      });
+    }
+
+    return list;
+  }, [participants, allowedEmails]);
+
+  // 2. Candidate Evaluations Map
+  const [candidateEvalsMap, setCandidateEvalsMap] = useState<Record<string, any>>(() => {
+    return initialEvaluation?.candidateEvaluations || {};
+  });
+
+  const [selectedCandidateKey, setSelectedCandidateKey] = useState<string>(() => {
+    return candidateList[0]?.key || "default";
+  });
+
+  const currentCandidate =
+    candidateList.find((c) => c.key === selectedCandidateKey) || candidateList[0];
+
+  // Helper to load candidate evaluation state
+  function getCandidateData(key: string) {
+    if (candidateEvalsMap[key]) {
+      return candidateEvalsMap[key];
+    }
+    // Fall back to top-level initialEvaluation if key matches or only 1 candidate
+    if (initialEvaluation) {
+      return initialEvaluation;
+    }
+    return null;
+  }
+
+  const initialCurrent = getCandidateData(selectedCandidateKey);
+
+  // Form State for the currently selected candidate
   const [decision, setDecision] = useState<"HIRE" | "HOLD" | "REJECT">(
-    initialEvaluation?.decision || "HOLD"
+    initialCurrent?.decision || "HOLD"
   );
   const [overallScore, setOverallScore] = useState<number>(
-    initialEvaluation?.overallScore ?? 0
+    initialCurrent?.overallScore ?? 0
   );
   const [hireRationale, setHireRationale] = useState<string>(
-    initialEvaluation?.hireRationale || ""
+    initialCurrent?.hireRationale || ""
   );
   const [candidateFeedback, setCandidateFeedback] = useState<string>(
-    initialEvaluation?.candidateFeedback || ""
+    initialCurrent?.candidateFeedback || ""
   );
   const [strengthsText, setStrengthsText] = useState<string>(
-    initialEvaluation?.strengths?.join("\n") || ""
+    initialCurrent?.strengths?.join("\n") || ""
   );
   const [gapsText, setGapsText] = useState<string>(
-    initialEvaluation?.gaps?.join("\n") || ""
+    initialCurrent?.gaps?.join("\n") || ""
+  );
+  const [shareWithCandidate, setShareWithCandidate] = useState<boolean>(
+    initialCurrent?.shareWithCandidate ?? true
   );
 
   // Individual Dimension Scores (Communication, Technical Fit, Culture Fit, Confidence, Clarity)
   const [dimensionScores, setDimensionScores] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
     RUBRIC_DIMENSIONS.forEach((d) => {
-      init[d.key] = initialEvaluation?.dimensionScores?.[d.key]?.score ?? 0;
+      init[d.key] = initialCurrent?.dimensionScores?.[d.key]?.score ?? 0;
     });
     return init;
   });
@@ -109,6 +217,58 @@ export function EvaluationReviewForm({
     const values = Object.values(next);
     const avg = Math.round(values.reduce((a, b) => a + b, 0) / values.length);
     setOverallScore(avg);
+  }
+
+  // Switch between candidates in a multi-candidate session
+  function handleSelectCandidate(newKey: string) {
+    if (newKey === selectedCandidateKey) return;
+
+    // 1. Snapshot current candidate state to memory map
+    const formattedDimensionScores: Record<string, { score: number; reasoning: string }> = {};
+    Object.entries(dimensionScores).forEach(([k, score]) => {
+      formattedDimensionScores[k] = {
+        score,
+        reasoning: initialCurrent?.dimensionScores?.[k]?.reasoning || "",
+      };
+    });
+
+    const snapshot = {
+      decision,
+      overallScore,
+      hireRationale,
+      candidateFeedback,
+      strengths: strengthsText.split("\n").map((s) => s.trim()).filter(Boolean),
+      gaps: gapsText.split("\n").map((g) => g.trim()).filter(Boolean),
+      dimensionScores: formattedDimensionScores,
+      shareWithCandidate,
+      candidateName: currentCandidate.displayName,
+      candidateEmail: currentCandidate.email,
+      participantId: currentCandidate.id,
+      evaluatedAt: new Date().toISOString(),
+    };
+
+    setCandidateEvalsMap((prev) => ({
+      ...prev,
+      [selectedCandidateKey]: snapshot,
+    }));
+
+    // 2. Load target candidate state
+    setSelectedCandidateKey(newKey);
+    const targetData = candidateEvalsMap[newKey] || getCandidateData(newKey);
+
+    setDecision(targetData?.decision || "HOLD");
+    setOverallScore(targetData?.overallScore ?? 0);
+    setHireRationale(targetData?.hireRationale || "");
+    setCandidateFeedback(targetData?.candidateFeedback || "");
+    setStrengthsText(Array.isArray(targetData?.strengths) ? targetData.strengths.join("\n") : "");
+    setGapsText(Array.isArray(targetData?.gaps) ? targetData.gaps.join("\n") : "");
+    setShareWithCandidate(targetData?.shareWithCandidate ?? true);
+
+    const nextDims: Record<string, number> = {};
+    RUBRIC_DIMENSIONS.forEach((d) => {
+      nextDims[d.key] = targetData?.dimensionScores?.[d.key]?.score ?? 0;
+    });
+    setDimensionScores(nextDims);
   }
 
   // AI & Action States
@@ -122,6 +282,7 @@ export function EvaluationReviewForm({
   const [evidenceTab, setEvidenceTab] = useState<"questions" | "flags" | "transcript">(
     "questions"
   );
+  const [filterSpeakerOnly, setFilterSpeakerOnly] = useState(false);
 
   const askedCount = questions.filter((q) => q.status === "ASKED").length;
 
@@ -141,6 +302,12 @@ export function EvaluationReviewForm({
     try {
       const res = await fetch(`/api/sessions/${sessionId}/evaluate`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          candidateName: currentCandidate.displayName,
+          candidateEmail: currentCandidate.email,
+          participantId: currentCandidate.id,
+        }),
       });
       const text = await res.text();
       let data: any = null;
@@ -174,7 +341,20 @@ export function EvaluationReviewForm({
           });
           setDimensionScores((prev) => ({ ...prev, ...nextDims }));
         }
-        setAiNotice("AI analysis completed successfully!");
+
+        // Save into local memory map for this candidate
+        setCandidateEvalsMap((prev) => ({
+          ...prev,
+          [selectedCandidateKey]: {
+            ...ev,
+            candidateName: currentCandidate.displayName,
+            candidateEmail: currentCandidate.email,
+            participantId: currentCandidate.id,
+            evaluatedAt: new Date().toISOString(),
+          },
+        }));
+
+        setAiNotice(`AI analysis for "${currentCandidate.displayName}" completed successfully!`);
       }
     } catch (err: any) {
       setAiError(err.message || "Failed to generate AI evaluation");
@@ -202,7 +382,7 @@ export function EvaluationReviewForm({
     Object.entries(dimensionScores).forEach(([key, score]) => {
       formattedDimensionScores[key] = {
         score,
-        reasoning: initialEvaluation?.dimensionScores?.[key]?.reasoning || "",
+        reasoning: initialCurrent?.dimensionScores?.[key]?.reasoning || "",
       };
     });
 
@@ -218,6 +398,10 @@ export function EvaluationReviewForm({
           strengths,
           gaps,
           dimensionScores: formattedDimensionScores,
+          shareWithCandidate,
+          candidateEmail: currentCandidate.email,
+          candidateName: currentCandidate.displayName,
+          participantId: currentCandidate.id,
         }),
       });
 
@@ -236,7 +420,30 @@ export function EvaluationReviewForm({
         );
       }
 
-      router.push(data.reportUrl || `/r/${reportToken}`);
+      // Update in local map
+      setCandidateEvalsMap((prev) => ({
+        ...prev,
+        [selectedCandidateKey]: {
+          decision,
+          overallScore,
+          hireRationale,
+          candidateFeedback,
+          strengths,
+          gaps,
+          dimensionScores: formattedDimensionScores,
+          shareWithCandidate,
+          candidateEmail: currentCandidate.email,
+          candidateName: currentCandidate.displayName,
+          evaluatedAt: new Date().toISOString(),
+        },
+      }));
+
+      setAiNotice(`Evaluation for "${currentCandidate.displayName}" saved successfully! Redirecting to report...`);
+      setSaving(false);
+      
+      // Redirect to the candidate / session report page
+      const targetReportUrl = data?.reportUrl || `/r/${reportToken}`;
+      router.push(targetReportUrl);
     } catch (err: any) {
       setAiError(err.message || "Failed to save evaluation");
       setSaving(false);
@@ -305,6 +512,81 @@ export function EvaluationReviewForm({
         {aiError && (
           <div className="mb-6 rounded-xl border border-red-300 dark:border-red-800/80 bg-red-50 dark:bg-red-950/40 p-4 text-sm text-red-900 dark:text-red-200 animate-in fade-in">
             <p className="font-semibold">{aiError}</p>
+          </div>
+        )}
+
+        {/* Multi-Candidate Switcher Bar */}
+        {candidateList.length > 1 && (
+          <div className="mb-6 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-2xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#02A4EF]/15 text-[#02A4EF]">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                    Candidate Evaluation Dossiers ({candidateList.length} Participants)
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Select a candidate below to review individual transcripts, run tailored AI analysis, and score their assessment independently.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+              {candidateList.map((cand) => {
+                const isSelected = cand.key === selectedCandidateKey;
+                const savedData = candidateEvalsMap[cand.key];
+                const hasEvaluated = Boolean(savedData && savedData.overallScore > 0);
+
+                return (
+                  <button
+                    key={cand.key}
+                    type="button"
+                    onClick={() => handleSelectCandidate(cand.key)}
+                    className={`flex items-center justify-between p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? "border-[#02A4EF] bg-[#02A4EF]/5 dark:bg-[#02A4EF]/15 ring-2 ring-[#02A4EF]/20 shadow-sm"
+                        : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-slate-50/50 dark:bg-slate-950/40"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold text-xs ${
+                          isSelected
+                            ? "bg-[#02A4EF] text-white"
+                            : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        {cand.displayName.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {cand.displayName}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {cand.email || "No email"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 pl-2">
+                      {hasEvaluated ? (
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                          <Check className="h-2.5 w-2.5" />
+                          {savedData.overallScore}% · {savedData.decision}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                          Pending
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -654,6 +936,27 @@ export function EvaluationReviewForm({
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Share with Candidate Toggle Box */}
+              <div className="rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-stone-50/80 dark:bg-slate-900/60 p-4 shadow-2xs">
+                <label className="flex items-start gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={shareWithCandidate}
+                    onChange={(e) => setShareWithCandidate(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#02A4EF] focus:ring-[#02A4EF] cursor-pointer"
+                  />
+                  <div className="space-y-0.5">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Send className="h-3.5 w-3.5 text-[#02A4EF]" />
+                      Share Assessment Result with Candidate
+                    </span>
+                    <p className="text-[11px] text-stone-500 dark:text-slate-400 leading-relaxed">
+                      When enabled, the candidate will receive an email with their scorecard and evaluation feedback will appear on their Candidate Dashboard.
+                    </p>
+                  </div>
+                </label>
               </div>
 
               {/* Save Action */}

@@ -118,9 +118,9 @@ export function NewSessionForm({
   const [jobTitle, setJobTitle] = useState(initialJobTitle);
   const [jobDescription, setJobDescription] = useState(initialJobDescription);
 
-  // Schedule State
+  // Schedule State (Default to IMMEDIATE)
   const [scheduleType, setScheduleType] = useState<"SCHEDULED" | "IMMEDIATE">(
-    initialScheduledAt ? "SCHEDULED" : "SCHEDULED"
+    initialScheduledAt ? "SCHEDULED" : "IMMEDIATE"
   );
   const [scheduledDateInput, setScheduledDateInput] = useState<string>(() => {
     if (initialScheduledAt) {
@@ -227,6 +227,46 @@ export function NewSessionForm({
   function handleClearAllEmails() {
     setAllowedEmailsList([]);
     setEmailError(null);
+  }
+
+  // Co-Host HR State
+  const [coHostEmailsList, setCoHostEmailsList] = useState<string[]>([]);
+  const [coHostEmailInput, setCoHostEmailInput] = useState<string>("");
+  const [coHostEmailError, setCoHostEmailError] = useState<string | null>(null);
+
+  function handleAddCoHostEmail() {
+    setCoHostEmailError(null);
+    const raw = coHostEmailInput.trim();
+    if (!raw) return;
+
+    const parsed = raw
+      .split(/[\s,;]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const invalid = parsed.find((e) => !emailRegex.test(e));
+    if (invalid) {
+      setCoHostEmailError(`"${invalid}" is not a valid email address.`);
+      return;
+    }
+
+    setCoHostEmailsList((prev) => {
+      const existing = new Set(prev.map((e) => e.toLowerCase()));
+      const newItems = parsed.filter((e) => !existing.has(e));
+      return [...prev, ...newItems];
+    });
+
+    setCoHostEmailInput("");
+  }
+
+  function handleRemoveCoHostEmail(index: number) {
+    setCoHostEmailsList((prev) => prev.filter((_, idx) => idx !== index));
+  }
+
+  function handleClearAllCoHostEmails() {
+    setCoHostEmailsList([]);
+    setCoHostEmailError(null);
   }
 
   // UI state
@@ -363,6 +403,7 @@ export function NewSessionForm({
           maxCandidates: capacityNum,
           requireAdmit,
           allowedEmails: allowedEmailsList.length > 0 ? allowedEmailsList.join(", ") : null,
+          coHostEmails: coHostEmailsList.length > 0 ? coHostEmailsList.join(", ") : null,
           screenShareRequirement,
           cameraRequirement,
           micRequirement,
@@ -378,7 +419,8 @@ export function NewSessionForm({
 
       const origin = typeof window !== "undefined" ? window.location.origin : "";
       const sessionId = data.session.id;
-      const candidateUrl = `${origin}/join/${sessionId}`;
+      const candidateToken = data.session.candidateToken || sessionId;
+      const candidateUrl = `${origin}/join/${candidateToken}`;
       const hrUrl = `/interview/${sessionId}`;
 
       setCreatedSession({
@@ -413,7 +455,7 @@ export function NewSessionForm({
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 mb-3">
             <CheckCircle2 className="h-3.5 w-3.5" />
-            {createdSession.scheduleType === "SCHEDULED" ? "Interview Successfully Scheduled" : "Interview Room Ready"}
+            {createdSession.scheduleType === "SCHEDULED" ? "Interview Successfully Created" : "Interview Room Ready"}
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -677,6 +719,17 @@ export function NewSessionForm({
                 <div className="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1 shrink-0">
                   <button
                     type="button"
+                    onClick={() => setScheduleType("IMMEDIATE")}
+                    className={`px-3.5 py-1 text-xs font-bold rounded-lg transition cursor-pointer ${
+                      scheduleType === "IMMEDIATE"
+                        ? "bg-[#02A4EF] text-white shadow-sm"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                    }`}
+                  >
+                    Start Immediately
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setScheduleType("SCHEDULED")}
                     className={`px-3.5 py-1 text-xs font-bold rounded-lg transition cursor-pointer ${
                       scheduleType === "SCHEDULED"
@@ -685,17 +738,6 @@ export function NewSessionForm({
                     }`}
                   >
                     Schedule for Later
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleType("IMMEDIATE")}
-                    className={`px-3.5 py-1 text-xs font-bold rounded-lg transition cursor-pointer ${
-                      scheduleType === "IMMEDIATE"
-                        ? "bg-slate-900 dark:bg-slate-700 text-white shadow-sm"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                    }`}
-                  >
-                    Start Immediately
                   </button>
                 </div>
               </div>
@@ -1460,6 +1502,110 @@ export function NewSessionForm({
               )}
             </div>
 
+            {/* Co-Host HR Section */}
+            <div className="p-4 sm:p-5 rounded-2xl border border-purple-200/80 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/20 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-400">
+                    <Users className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <label className="label mb-0 text-xs font-bold text-slate-900 dark:text-white" htmlFor="coHostEmailInput">
+                      Co-Host Interviewers / HR Team (Optional)
+                    </label>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Invite additional HR interviewers by email. They will receive an invitation link and full host permissions to conduct, evaluate, and admit candidates.
+                    </p>
+                  </div>
+                </div>
+                {coHostEmailsList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearAllCoHostEmails}
+                    className="text-[11px] font-semibold text-slate-400 hover:text-red-500 transition cursor-pointer"
+                  >
+                    Clear all ({coHostEmailsList.length})
+                  </button>
+                )}
+              </div>
+
+              {/* Co-Host Email Input Box & Add Button */}
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
+                    <Mail className="h-4 w-4" />
+                  </div>
+                  <input
+                    id="coHostEmailInput"
+                    type="email"
+                    value={coHostEmailInput}
+                    onChange={(e) => {
+                      setCoHostEmailInput(e.target.value);
+                      if (coHostEmailError) setCoHostEmailError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCoHostEmail();
+                      }
+                    }}
+                    placeholder="Type co-host HR email (e.g. colleague@company.com) and click Add"
+                    className="input pl-10 text-xs sm:text-sm"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddCoHostEmail}
+                  className="btn bg-purple-600 text-white hover:bg-purple-700 dark:bg-purple-600 dark:hover:bg-purple-500 text-xs px-4 py-2.5 rounded-xl font-bold shrink-0 shadow-sm transition active:scale-95 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Co-Host
+                </button>
+              </div>
+
+              {coHostEmailError && (
+                <p className="text-xs text-red-500 font-medium animate-in fade-in duration-150">
+                  {coHostEmailError}
+                </p>
+              )}
+
+              {/* Added Co-Host Badges List */}
+              {coHostEmailsList.length > 0 ? (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
+                      Co-Host Interviewers ({coHostEmailsList.length})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto p-1">
+                    {coHostEmailsList.map((email, idx) => (
+                      <div
+                        key={idx}
+                        className="group inline-flex items-center gap-2 rounded-full bg-purple-950/90 text-purple-100 px-3.5 py-1.5 text-xs font-medium border border-purple-800 shadow-sm animate-in fade-in zoom-in-95 duration-150"
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-purple-400 shrink-0"></span>
+                        <span className="max-w-[220px] sm:max-w-xs truncate">{email}</span>
+                        <span className="text-[10px] bg-purple-800/70 text-purple-200 px-1.5 py-0.5 rounded-md uppercase font-bold">Host</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCoHostEmail(idx)}
+                          className="rounded-full p-0.5 text-purple-300 hover:text-white hover:bg-white/20 transition-colors cursor-pointer"
+                          title={`Remove ${email}`}
+                          aria-label={`Remove ${email}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-400 italic">
+                  No co-hosts added. Only your account will have initial host permissions (you can still invite team members later).
+                </p>
+              )}
+            </div>
+
             {/* Final Launch Summary Card */}
             <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-500/5 to-teal-500/5 p-4 sm:p-5 space-y-3">
               <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
@@ -1467,7 +1613,7 @@ export function NewSessionForm({
                 <h3 className="text-sm font-bold">Interview Ready for Launch</h3>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-1 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 pt-1 text-xs">
                 <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 p-2.5">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
                     Schedule
@@ -1484,7 +1630,7 @@ export function NewSessionForm({
                     Duration
                   </span>
                   <span className="font-semibold text-slate-900 dark:text-white truncate block">
-                    {duration ? `${duration} minutes` : "Open-ended"}
+                    {duration ? `${duration} mins` : "Open-ended"}
                   </span>
                 </div>
 
@@ -1502,7 +1648,7 @@ export function NewSessionForm({
                     Capacity
                   </span>
                   <span className="font-semibold text-slate-900 dark:text-white truncate block">
-                    {maxCandidates ? `${maxCandidates} candidate(s)` : "Unlimited"}
+                    {maxCandidates ? `${maxCandidates} cand.` : "Unlimited"}
                   </span>
                 </div>
 
@@ -1511,18 +1657,29 @@ export function NewSessionForm({
                     Waiting Room
                   </span>
                   <span className="font-semibold text-slate-900 dark:text-white truncate block">
-                    {requireAdmit ? "Enabled" : "Direct Join"}
+                    {requireAdmit ? "Enabled" : "Direct"}
                   </span>
                 </div>
 
-                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 p-2.5 col-span-2 sm:col-span-1">
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 p-2.5">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                    Email Access
+                    Candidate List
                   </span>
                   <span className="font-semibold text-slate-900 dark:text-white truncate block">
                     {allowedEmailsList.length > 0
                       ? `${allowedEmailsList.length} Whitelisted`
                       : "Open Link"}
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 p-2.5 col-span-2 sm:col-span-1">
+                  <span className="text-[10px] uppercase font-bold text-purple-500 dark:text-purple-400 block">
+                    Co-Hosts
+                  </span>
+                  <span className="font-semibold text-purple-700 dark:text-purple-300 truncate block">
+                    {coHostEmailsList.length > 0
+                      ? `${coHostEmailsList.length} Invited`
+                      : "Solo Host"}
                   </span>
                 </div>
               </div>
@@ -1597,9 +1754,7 @@ export function NewSessionForm({
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    {scheduleType === "SCHEDULED" && scheduledDateInput
-                      ? "Create Scheduled Interview"
-                      : "Create & Open Room"}
+                    Create Interview
                   </>
                 )}
               </button>

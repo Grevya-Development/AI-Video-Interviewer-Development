@@ -67,41 +67,40 @@ export async function POST(req: Request) {
     }
 
     // Check if participant already linked
-    let existingParticipant: any = null;
-    try {
-      const pRows = await prisma.$queryRawUnsafe<any[]>(
-        `SELECT * FROM "Participant" WHERE "sessionId" = $1 AND "email" = $2 LIMIT 1`,
-        session.id,
-        user.email
-      );
-      if (pRows && pRows.length > 0) existingParticipant = pRows[0];
-    } catch {
-      existingParticipant = await prisma.participant.findFirst({
-        where: { sessionId: session.id, email: user.email },
-      });
-    }
-
-    const candidateDisplayName = user.name || user.email.split("@")[0] || "Candidate";
+    const userEmail = (user.email || "").trim().toLowerCase();
+    const candidateDisplayName = user.name || userEmail.split("@")[0] || "Candidate";
     const initialAdmitted = !Boolean(session.requireAdmit);
 
-    if (!existingParticipant) {
-      try {
-        await prisma.$queryRawUnsafe(
-          `INSERT INTO "Participant" ("id", "sessionId", "role", "displayName", "email", "admitted", "identity", "joinedAt")
-           VALUES (gen_random_uuid()::text, $1, 'CANDIDATE'::"Role", $2, $3, $4, $5, NOW())`,
-          session.id,
-          candidateDisplayName,
-          user.email,
-          initialAdmitted,
-          `candidate-${session.id}-${user.id}`
-        );
-      } catch {
+    // Link or create candidate participant record
+    const existing = await prisma.participant.findFirst({
+      where: {
+        sessionId: session.id,
+        email: { equals: userEmail, mode: "insensitive" },
+      },
+    });
+
+    if (!existing) {
+      // If there is an anonymous candidate participant with null email, update it
+      const anon = await prisma.participant.findFirst({
+        where: { sessionId: session.id, role: "CANDIDATE", email: null },
+      });
+
+      if (anon) {
+        await prisma.participant.update({
+          where: { id: anon.id },
+          data: {
+            email: userEmail,
+            displayName: candidateDisplayName,
+            admitted: initialAdmitted,
+          },
+        });
+      } else {
         await prisma.participant.create({
           data: {
             sessionId: session.id,
             role: "CANDIDATE",
             displayName: candidateDisplayName,
-            email: user.email,
+            email: userEmail,
             admitted: initialAdmitted,
             identity: `candidate-${session.id}-${user.id}`,
             joinedAt: new Date(),

@@ -10,7 +10,13 @@ export const metadata: Metadata = {
   title: "Grevya · AI Interviewer — Intelligent Video Hiring Platform",
   description:
     "Grevya AI Interviewer: AI-assisted video interviews with real-time transcription, intelligent follow-up questions, and structured evaluations.",
-  icons: { icon: "/grevya-icon.svg" },
+  icons: {
+    icon: [
+      { url: "/grevya-icon.svg", type: "image/svg+xml" },
+    ],
+    shortcut: "/grevya-icon.svg",
+    apple: "/grevya-icon.svg",
+  },
 };
 
 import { getCurrentUser } from "@/lib/auth";
@@ -25,6 +31,9 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`h-full scroll-smooth ${inter.variable}`}>
       <head>
+        <link rel="icon" type="image/svg+xml" href="/grevya-icon.svg" />
+        <link rel="alternate icon" href="/grevya-icon.svg" />
+        <link rel="apple-touch-icon" href="/grevya-icon.svg" />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'){document.documentElement.classList.add('dark')}else{document.documentElement.classList.remove('dark')}}catch(e){}})();`,

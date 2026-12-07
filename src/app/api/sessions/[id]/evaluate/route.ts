@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { chatCompletion, LLM_MODEL } from "@/lib/llm";
 import { RUBRIC_DIMENSIONS, type EvaluationPayload } from "@/lib/rubric";
+import { sendCandidateResultEmail } from "@/lib/email";
 
 // Coerce arbitrary parsed JSON into a Prisma-acceptable JSON input value.
 function asJson(value: unknown): Prisma.InputJsonValue {
@@ -13,17 +14,20 @@ function asJson(value: unknown): Prisma.InputJsonValue {
 
 export const maxDuration = 120;
 
-function buildPrompt(session: {
-  jobTitle: string;
-  jobDescription: string;
-  questions: { text: string; status: string; note: string | null }[];
-  transcript: { speakerRole: string; text: string; startMs: number }[];
-  flags: { timestampMs: number; label: string | null }[];
-}) {
+function buildPrompt(
+  session: {
+    jobTitle: string;
+    jobDescription: string;
+    questions: { text: string; status: string; note: string | null }[];
+    transcript: { speakerRole: string; speakerName: string; text: string; startMs: number }[];
+    flags: { timestampMs: number; label: string | null }[];
+  },
+  targetCandidate?: { name?: string; email?: string } | null,
+) {
   const transcriptText = session.transcript
     .map(
       (s) =>
-        `[${msToClock(s.startMs)}] ${s.speakerRole === "HR" ? "Interviewer" : "Candidate"}: ${s.text}`,
+        `[${msToClock(s.startMs)}] ${s.speakerRole === "HR" ? `Interviewer (${s.speakerName})` : `Candidate (${s.speakerName})`}: ${s.text}`,
     )
     .join("\n");
 
@@ -44,8 +48,12 @@ function buildPrompt(session: {
     (d) => `- ${d.key}: ${d.description}`,
   ).join("\n");
 
-  return `You are an impartial senior hiring panelist. Evaluate the candidate using ONLY evidence from the transcript. Be fair, specific, and cite behavior.
+  const candidateTargetDirective = targetCandidate?.name
+    ? `\n\nTARGET CANDIDATE BEING EVALUATED: "${targetCandidate.name}" ${targetCandidate.email ? `(${targetCandidate.email})` : ""}\nFocus your evaluation STRICTLY on the responses, depth of knowledge, code solutions, and communication provided by candidate "${targetCandidate.name}". If there are multiple speakers in the transcript, isolate "${targetCandidate.name}"'s specific answers.\n`
+    : "";
 
+  return `You are an impartial senior hiring panelist. Evaluate the candidate using ONLY evidence from the transcript. Be fair, specific, and cite behavior.
+${candidateTargetDirective}
 JOB TITLE: ${session.jobTitle}
 
 JOB DESCRIPTION:
@@ -88,19 +96,36 @@ function msToClock(ms: number) {
 
 // POST /api/sessions/:id/evaluate — run the end-of-interview AI decision.
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: { id: string } },
 ) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const reqBody = await req.json().catch(() => ({}));
+    const targetCandidateName = reqBody?.candidateName || reqBody?.displayName;
+    const targetCandidateEmail = reqBody?.candidateEmail || reqBody?.email;
+
+    const userEmail = (user.email || "").toLowerCase().trim();
     const session = await prisma.session.findFirst({
-      where: { id: params.id, ownerId: user.id },
+      where: {
+        id: params.id,
+        OR: [
+          { ownerId: user.id },
+          ...(userEmail
+            ? [
+                { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+                { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+              ]
+            : []),
+        ],
+      },
       include: {
         questions: { orderBy: { order: "asc" } },
         transcript: { orderBy: { startMs: "asc" } },
         flags: { orderBy: { timestampMs: "asc" } },
+        participants: true,
       },
     });
     if (!session) {
@@ -117,7 +142,10 @@ export async function POST(
       );
     }
 
-    const prompt = buildPrompt(session);
+    const prompt = buildPrompt(session, {
+      name: targetCandidateName,
+      email: targetCandidateEmail,
+    });
 
     let raw: string;
     try {
@@ -217,8 +245,19 @@ export async function PUT(
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const userEmail = (user.email || "").toLowerCase().trim();
     const session = await prisma.session.findFirst({
-      where: { id: params.id, ownerId: user.id },
+      where: {
+        id: params.id,
+        OR: [
+          { ownerId: user.id },
+          { coHostEmails: { contains: userEmail, mode: "insensitive" } },
+          { participants: { some: { email: { equals: userEmail, mode: "insensitive" }, role: "HR" } } },
+        ],
+      },
+      include: {
+        participants: true,
+      },
     });
     if (!session) {
       return NextResponse.json({ error: "Session not found" }, { status: 404 });
@@ -234,11 +273,44 @@ export async function PUT(
       candidateFeedback,
       dimensionScores,
       improvementSuggestions,
+      shareWithCandidate,
+      candidateEmail,
+      candidateName,
+      participantId,
     } = body;
 
     const validDecision = ["HIRE", "HOLD", "REJECT"].includes(decision)
       ? decision
       : "HOLD";
+
+    const isShared = Boolean(shareWithCandidate);
+    const candidateKey = (candidateEmail || participantId || candidateName || "default").toLowerCase().trim();
+
+    const existingEval = await prisma.evaluationResult.findUnique({
+      where: { sessionId: session.id },
+    });
+    const existingMap = (existingEval?.candidateEvaluations as Record<string, any>) || {};
+
+    const currentCandidateRecord = {
+      candidateEmail: candidateEmail || null,
+      candidateName: candidateName || null,
+      participantId: participantId || null,
+      decision: validDecision,
+      overallScore: clampScore(overallScore),
+      dimensionScores,
+      hireRationale: hireRationale || "",
+      strengths: Array.isArray(strengths) ? strengths : [],
+      gaps: Array.isArray(gaps) ? gaps : [],
+      candidateFeedback: candidateFeedback || "",
+      improvementSuggestions: Array.isArray(improvementSuggestions) ? improvementSuggestions : [],
+      shareWithCandidate: isShared,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const nextMap = {
+      ...existingMap,
+      [candidateKey]: currentCandidateRecord,
+    };
 
     const evaluation = await prisma.evaluationResult.upsert({
       where: { sessionId: session.id },
@@ -254,6 +326,10 @@ export async function PUT(
         improvementSuggestions: Array.isArray(improvementSuggestions)
           ? improvementSuggestions
           : [],
+        shareWithCandidate: isShared,
+        candidateEmail: candidateEmail || null,
+        candidateName: candidateName || null,
+        candidateEvaluations: asJson(nextMap),
         model: "HR Manual Evaluation",
       },
       update: {
@@ -264,6 +340,10 @@ export async function PUT(
         strengths: Array.isArray(strengths) ? strengths : [],
         gaps: Array.isArray(gaps) ? gaps : [],
         candidateFeedback: candidateFeedback || "",
+        shareWithCandidate: isShared,
+        candidateEmail: candidateEmail || null,
+        candidateName: candidateName || null,
+        candidateEvaluations: asJson(nextMap),
         ...(improvementSuggestions
           ? { improvementSuggestions: Array.isArray(improvementSuggestions) ? improvementSuggestions : [] }
           : {}),
@@ -277,7 +357,48 @@ export async function PUT(
       });
     }
 
+    // If HR enabled sharing with candidate, dispatch email
+    if (isShared) {
+      const candidateEmails: string[] = [];
+      if (candidateEmail && candidateEmail.trim()) {
+        candidateEmails.push(candidateEmail.trim().toLowerCase());
+      } else {
+        session.participants.forEach((p) => {
+          if (p.role === "CANDIDATE" && p.email && !candidateEmails.includes(p.email.toLowerCase())) {
+            candidateEmails.push(p.email.toLowerCase());
+          }
+        });
+
+        if (session.allowedEmails) {
+          session.allowedEmails
+            .split(/[\s,;]+/)
+            .map((e) => e.trim().toLowerCase())
+            .filter(Boolean)
+            .forEach((e) => {
+              if (!candidateEmails.includes(e)) candidateEmails.push(e);
+            });
+        }
+      }
+
+      const origin = process.env.NEXT_PUBLIC_APP_URL || (req.headers.get("origin") ?? "http://localhost:3000");
+      const reportUrl = `${origin}/r/${session.reportToken}`;
+
+      candidateEmails.forEach((cEmail) => {
+        sendCandidateResultEmail({
+          candidateEmail: cEmail,
+          jobTitle: session.jobTitle,
+          decision: validDecision,
+          overallScore: clampScore(overallScore),
+          candidateFeedback: candidateFeedback || "",
+          strengths: Array.isArray(strengths) ? strengths : [],
+          gaps: Array.isArray(gaps) ? gaps : [],
+          reportUrl,
+        }).catch((err: any) => console.error(`Failed to send result email to ${cEmail}:`, err));
+      });
+    }
+
     revalidatePath("/dashboard");
+    revalidatePath("/candidate/dashboard");
 
     return NextResponse.json({
       evaluation,

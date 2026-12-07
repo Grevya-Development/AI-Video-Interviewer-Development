@@ -16,9 +16,23 @@ export async function PATCH(
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // Ensure the question belongs to a session this HR owns.
+  // Ensure the question belongs to a session this HR owns or co-hosts.
+  const userEmail = (user.email || "").toLowerCase().trim();
   const question = await prisma.question.findFirst({
-    where: { id: params.id, session: { ownerId: user.id } },
+    where: {
+      id: params.id,
+      session: {
+        OR: [
+          { ownerId: user.id },
+          ...(userEmail
+            ? [
+                { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+                { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+              ]
+            : []),
+        ],
+      },
+    },
   });
   if (!question)
     return NextResponse.json({ error: "Not found" }, { status: 404 });

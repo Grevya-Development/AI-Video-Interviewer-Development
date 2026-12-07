@@ -13,12 +13,25 @@ export default async function EvaluationPage({
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=/interview/${params.id}/evaluate`);
 
+  const userEmail = (user.email || "").toLowerCase().trim();
   const session = await prisma.session.findFirst({
-    where: { id: params.id, ownerId: user.id },
+    where: {
+      id: params.id,
+      OR: [
+        { ownerId: user.id },
+        ...(userEmail
+          ? [
+              { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+              { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+            ]
+          : []),
+      ],
+    },
     include: {
       questions: { orderBy: { order: "asc" } },
       transcript: { orderBy: { startMs: "asc" } },
       flags: { orderBy: { timestampMs: "asc" } },
+      participants: true,
       evaluation: true,
     },
   });
@@ -35,6 +48,10 @@ export default async function EvaluationPage({
         gaps: session.evaluation.gaps,
         candidateFeedback: session.evaluation.candidateFeedback,
         dimensionScores: session.evaluation.dimensionScores,
+        shareWithCandidate: session.evaluation.shareWithCandidate,
+        candidateEmail: session.evaluation.candidateEmail,
+        candidateName: session.evaluation.candidateName,
+        candidateEvaluations: session.evaluation.candidateEvaluations as any,
       }
     : null;
 
@@ -43,6 +60,14 @@ export default async function EvaluationPage({
       sessionId={session.id}
       jobTitle={session.jobTitle}
       reportToken={session.reportToken}
+      allowedEmails={session.allowedEmails}
+      participants={session.participants.map((p) => ({
+        id: p.id,
+        displayName: p.displayName,
+        email: p.email,
+        role: p.role,
+        identity: p.identity,
+      }))}
       questions={session.questions.map((q) => ({
         id: q.id,
         text: q.text,
