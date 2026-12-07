@@ -41,6 +41,8 @@ model User {
   authUserId String    @unique // Supabase auth.users.id
   email      String    @unique
   name       String?
+  avatarUrl  String?
+  role       Role      @default(HR)
   createdAt  DateTime  @default(now())
   sessions   Session[]
 }
@@ -59,10 +61,21 @@ model Session {
   reportToken    String        @unique @default(cuid()) // shareable report link
 
   // Optional countdown target in minutes (null = elapsed-only timer).
-  durationMinutes Int?
+  durationMinutes        Int?
+  maxCandidates          Int?
+  requireAdmit           Boolean       @default(false)
+  allowedEmails          String?       @db.Text
+  coHostEmails           String?       @db.Text
+
+  // Preflight requirements: "MANDATORY" | "OPTIONAL" | "NOT_ALLOWED"
+  screenShareRequirement String        @default("OPTIONAL")
+  cameraRequirement      String        @default("MANDATORY")
+  micRequirement         String        @default("MANDATORY")
+  fullscreenRequirement  String        @default("MANDATORY")
 
   startedAt      DateTime?
   endedAt        DateTime?
+  scheduledAt    DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -82,9 +95,11 @@ model Participant {
   id          String   @id @default(cuid())
   role        Role
   displayName String
+  email       String?
   // LiveKit participant identity, set when they connect.
   identity    String?
   joinedAt    DateTime?
+  admitted    Boolean  @default(true)
   session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   sessionId   String
 
@@ -146,6 +161,10 @@ model EvaluationResult {
   // The raw model response, for auditing.
   rawModelOutput  Json?
   model           String?
+  shareWithCandidate Boolean @default(false)
+  candidateEmail  String?
+  candidateName   String?
+  candidateEvaluations Json?
   createdAt       DateTime @default(now())
 
   session         Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)

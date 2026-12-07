@@ -1,21 +1,22 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus, Video, FileBarChart, Clock, CheckCircle } from "lucide-react";
+import {
+  Plus,
+  Video,
+  FileBarChart,
+  CheckCircle2,
+  Sparkles,
+  TrendingUp,
+  ShieldCheck,
+  ArrowUpRight,
+  UserCheck,
+} from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { DashboardHeader } from "@/components/DashboardHeader";
-
-const statusStyles: Record<string, string> = {
-  DRAFT: "bg-slate-100 text-slate-600",
-  LIVE: "bg-emerald-100 text-emerald-700",
-  ENDED: "bg-brand-50 text-brand-700",
-};
-
-const decisionStyles: Record<string, string> = {
-  HIRE: "bg-green-100 text-green-700",
-  HOLD: "bg-amber-100 text-amber-700",
-  REJECT: "bg-red-100 text-red-700",
-};
+import { DashboardSessionList } from "@/components/dashboard/DashboardSessionList";
+import { DashboardHeaderActions } from "@/components/dashboard/DashboardHeaderActions";
+import { InterviewPresetsManager } from "@/components/dashboard/InterviewPresetsManager";
+import { GrevyaStripe } from "@/components/GrevyaStripe";
 
 export default async function DashboardPage({
   searchParams,
@@ -23,10 +24,22 @@ export default async function DashboardPage({
   searchParams: { verified?: string };
 }) {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?role=hr");
+  if (user.role === "CANDIDATE") redirect("/candidate/dashboard");
 
+  const userEmail = (user.email || "").toLowerCase().trim();
   const sessions = await prisma.session.findMany({
-    where: { ownerId: user.id },
+    where: {
+      OR: [
+        { ownerId: user.id },
+        ...(userEmail
+          ? [
+              { coHostEmails: { contains: userEmail, mode: "insensitive" as const } },
+              { participants: { some: { email: { equals: userEmail, mode: "insensitive" as const }, role: "HR" as const } } },
+            ]
+          : []),
+      ],
+    },
     orderBy: { createdAt: "desc" },
     include: {
       _count: { select: { questions: true } },
@@ -34,100 +47,143 @@ export default async function DashboardPage({
     },
   });
 
+  // Calculate Grevya Bento Metrics
+  const totalSessions = sessions.length;
+  const liveSessions = sessions.filter((s) => s.status === "LIVE").length;
+  const evaluatedSessions = sessions.filter((s) => Boolean(s.evaluation));
+  const evaluatedCount = evaluatedSessions.length;
+
+  const totalScore = evaluatedSessions.reduce(
+    (acc, curr) => acc + (curr.evaluation?.overallScore || 0),
+    0
+  );
+  const avgScore = evaluatedCount > 0 ? Math.round(totalScore / evaluatedCount) : null;
+
+  const approvedCount = sessions.filter(
+    (s) => s.evaluation?.decision === "HIRE"
+  ).length;
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <DashboardHeader email={user.email} />
-      <main className="mx-auto max-w-6xl px-6 py-8">
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 selection:bg-[#02A4EF]/25 selection:text-slate-900 pb-12 sm:pb-16">
+      <main className="mx-auto max-w-6xl px-3.5 sm:px-6 lg:px-8 pt-6 sm:pt-10">
+        {/* Email verification toast/banner */}
         {searchParams.verified === "true" && (
-          <div className="mb-6 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 animate-in fade-in slide-in-from-top-2 duration-300">
-            <CheckCircle className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/40 px-4 py-3.5 text-xs text-emerald-900 dark:text-emerald-200 shadow-2xs">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold">Email verified successfully!</p>
-              <p className="text-emerald-700 text-xs mt-0.5">
-                Your account is now active and ready to use. Welcome to AI Interviewer!
+              <p className="font-bold">Email verified successfully!</p>
+              <p className="text-emerald-700 dark:text-emerald-300 mt-0.5">
+                Your Grevya account is fully activated. You can now launch and evaluate candidates.
               </p>
             </div>
           </div>
         )}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+
+        {/* Dashboard Grevya Header */}
+        <div className="mb-6 sm:mb-8 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between border-b border-[#E8E4DD] dark:border-slate-800 pb-5 sm:pb-6">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Interviews</h1>
-            <p className="text-sm text-slate-500">
-              Create a session, share the candidate link, and run the interview.
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1 text-[11px] font-semibold text-stone-600 dark:text-slate-300 shadow-2xs mb-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#80BA01]" />
+              <span>Grevya Recruiter Operations</span>
+            </div>
+            <h1 className="font-sans text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              Interviews & Telemetry
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-stone-500 dark:text-slate-400 font-normal">
+              Conduct autonomous WebRTC interviews, inspect live candidate feeds, and review AI scoring rubrics.
             </p>
           </div>
-          <Link href="/dashboard/new" className="btn-primary w-full sm:w-auto">
-            <Plus className="h-4 w-4" /> New interview
-          </Link>
+
+          <DashboardHeaderActions currentUserEmail={user.email} />
         </div>
 
-        {sessions.length === 0 ? (
-          <div className="card flex flex-col items-center justify-center px-6 py-16 text-center">
-            <Video className="h-10 w-10 text-slate-300" />
-            <h2 className="mt-4 font-semibold text-slate-800">No interviews yet</h2>
-            <p className="mt-1 max-w-sm text-sm text-slate-500">
-              Create your first interview session to generate a candidate link
-              and start recording.
-            </p>
-            <Link href="/dashboard/new" className="btn-primary mt-5">
-              <Plus className="h-4 w-4" /> Create interview
-            </Link>
-          </div>
-        ) : (
-          <div className="grid gap-3">
-            {sessions.map((s) => (
-              <div
-                key={s.id}
-                className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate font-semibold text-slate-900">
-                      {s.jobTitle}
-                    </h3>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusStyles[s.status]}`}
-                    >
-                      {s.status}
-                    </span>
-                    {s.evaluation && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${decisionStyles[s.evaluation.decision]}`}
-                      >
-                        {s.evaluation.decision} · {s.evaluation.overallScore}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 flex items-center gap-3 text-xs text-slate-500">
-                    <span>{s._count.questions} questions</span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="h-3 w-3" />
-                      {s.durationMinutes ? `${s.durationMinutes} min` : "elapsed"}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex flex-col gap-2 w-full sm:flex-row sm:w-auto sm:flex-shrink-0">
-                  <Link href={`/interview/${s.id}`} className="btn-secondary w-full sm:w-auto">
-                    <Video className="h-4 w-4" />
-                    {s.status === "ENDED" ? "Re-open room" : "Open room"}
-                  </Link>
-                  {s.evaluation ? (
-                    <Link href={`/r/${s.reportToken}`} className="btn-primary w-full sm:w-auto">
-                      <FileBarChart className="h-4 w-4" /> Report
-                    </Link>
-                  ) : (
-                    <Link
-                      href={`/interview/${s.id}`}
-                      className="btn-ghost text-brand-600 w-full sm:w-auto"
-                    >
-                      Evaluate →
-                    </Link>
-                  )}
-                </div>
+        {/* Grevya Bento Metrics Grid (2x2 on phone, 4 across on desktop) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-6 sm:mb-8">
+          {/* Card 1: Total Sessions */}
+          <div className="rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3.5 sm:p-5 shadow-2xs hover:shadow-sm transition-shadow">
+            <div className="flex items-center justify-between text-stone-500 dark:text-slate-400 mb-1.5 sm:mb-2">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider truncate">
+                Total Sessions
+              </span>
+              <div className="h-6 w-6 sm:h-7 sm:w-7 rounded-xl bg-stone-100 dark:bg-slate-800 flex items-center justify-center text-stone-600 dark:text-slate-300 shrink-0">
+                <Video className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               </div>
-            ))}
+            </div>
+            <p className="font-sans text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              {totalSessions}
+            </p>
+            <p className="mt-1 text-[10px] sm:text-[11px] text-stone-500 dark:text-slate-400 truncate">
+              Registered candidate pipelines
+            </p>
           </div>
-        )}
+
+          {/* Card 2: Live Rooms */}
+          <div className="rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3.5 sm:p-5 shadow-2xs hover:shadow-sm transition-shadow">
+            <div className="flex items-center justify-between text-stone-500 dark:text-slate-400 mb-1.5 sm:mb-2">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider truncate">
+                Active Rooms
+              </span>
+              <div className="h-6 w-6 sm:h-7 sm:w-7 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+              </div>
+            </div>
+            <p className="font-sans text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              {liveSessions}
+            </p>
+            <p className="mt-1 text-[10px] sm:text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate">
+              {liveSessions > 0 ? "Candidates in calls" : "No active calls"}
+            </p>
+          </div>
+
+          {/* Card 3: Evaluated Dossiers */}
+          <div className="rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3.5 sm:p-5 shadow-2xs hover:shadow-sm transition-shadow">
+            <div className="flex items-center justify-between text-stone-500 dark:text-slate-400 mb-1.5 sm:mb-2">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider truncate">
+                AI Evaluated
+              </span>
+              <div className="h-6 w-6 sm:h-7 sm:w-7 rounded-xl bg-[#02A4EF]/10 dark:bg-[#02A4EF]/20 flex items-center justify-center text-[#02A4EF] shrink-0">
+                <FileBarChart className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              </div>
+            </div>
+            <p className="font-sans text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              {evaluatedCount}
+            </p>
+            <p className="mt-1 text-[10px] sm:text-[11px] text-stone-500 dark:text-slate-400 truncate">
+              {totalSessions > 0
+                ? `${Math.round((evaluatedCount / totalSessions) * 100)}% coverage`
+                : "Awaiting sessions"}
+            </p>
+          </div>
+
+          {/* Card 4: Average Score */}
+          <div className="rounded-2xl border border-[#E5E0D8] dark:border-slate-800 bg-white dark:bg-slate-900/90 p-3.5 sm:p-5 shadow-2xs hover:shadow-sm transition-shadow">
+            <div className="flex items-center justify-between text-stone-500 dark:text-slate-400 mb-1.5 sm:mb-2">
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider truncate">
+                Avg Score
+              </span>
+              <div className="h-6 w-6 sm:h-7 sm:w-7 rounded-xl bg-purple-50 dark:bg-purple-950/40 flex items-center justify-center text-purple-600 dark:text-purple-400 shrink-0">
+                <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              </div>
+            </div>
+            <p className="font-sans text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+              {avgScore !== null ? `${avgScore}/100` : "—"}
+            </p>
+            <p className="mt-1 text-[10px] sm:text-[11px] text-stone-500 dark:text-slate-400 truncate">
+              {approvedCount > 0
+                ? `${approvedCount} approved`
+                : "No completed scorecards"}
+            </p>
+          </div>
+        </div>
+
+        {/* Session List with Interactive Toolbar */}
+        <DashboardSessionList sessions={sessions} />
+
+        {/* Dynamic Interview Presets (0 by default, user can create & use presets) */}
+        <InterviewPresetsManager />
       </main>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Download } from "lucide-react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { X, Subtitles } from "lucide-react";
 import type { TranscriptSegmentDTO } from "./types";
 
 function clock(ms: number) {
@@ -46,23 +46,68 @@ export function downloadTranscript(
   URL.revokeObjectURL(url);
 }
 
+/**
+ * Netflix-Style Live Subtitle Overlay Component
+ *
+ * Renders high-legibility captions on a clean white background
+ * that automatically disappear exactly 3 seconds after speech.
+ */
 export function TranscriptFeed({
   sessionId,
   initial,
-  jobTitle,
-  pollMs = 3000,
+  pollMs = 1500,
+  onClose,
 }: {
   sessionId: string;
   initial: TranscriptSegmentDTO[];
   jobTitle?: string;
   pollMs?: number;
+  onClose?: () => void;
 }) {
-  const [segments, setSegments] = useState<TranscriptSegmentDTO[]>(initial);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const [, setSegments] = useState<TranscriptSegmentDTO[]>(initial);
+  const [latestSegment, setLatestSegment] = useState<TranscriptSegmentDTO | null>(null);
+  const [showPopup, setShowPopup] = useState<boolean>(false);
+  const [justEnabled, setJustEnabled] = useState<boolean>(true);
 
-  // Poll the transcript endpoint — reliable, no Supabase Realtime setup needed.
+  const hideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const initialBadgeTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastShownKeyRef = useRef<string>(
+    initial.length > 0
+      ? (initial[initial.length - 1].id || `${initial[initial.length - 1].startMs}-${initial[initial.length - 1].text}`)
+      : ""
+  );
+
+  const showSubtitle = useCallback((segment: TranscriptSegmentDTO) => {
+    setLatestSegment(segment);
+    setShowPopup(true);
+    setJustEnabled(false);
+
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current);
+    }
+    hideTimerRef.current = setTimeout(() => {
+      setShowPopup(false);
+      hideTimerRef.current = null;
+    }, 3000); // Disappears in exactly 3 seconds
+  }, []);
+
+  // Initial 2s "Subtitles Active" indicator on first enable
+  useEffect(() => {
+    initialBadgeTimerRef.current = setTimeout(() => {
+      setJustEnabled(false);
+      initialBadgeTimerRef.current = null;
+    }, 2000);
+
+    return () => {
+      if (initialBadgeTimerRef.current) clearTimeout(initialBadgeTimerRef.current);
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, []);
+
+  // Poll transcript endpoint for live segments without resetting the 3s hide timer
   useEffect(() => {
     let active = true;
+
     async function poll() {
       try {
         const res = await fetch(`/api/sessions/${sessionId}/transcript`, {
@@ -70,63 +115,74 @@ export function TranscriptFeed({
         });
         if (!res.ok) return;
         const data = await res.json();
-        if (active && Array.isArray(data.segments)) setSegments(data.segments);
+
+        if (active && Array.isArray(data.segments) && data.segments.length > 0) {
+          const newSegs: TranscriptSegmentDTO[] = data.segments;
+          setSegments(newSegs);
+
+          const sorted = newSegs.slice().sort((a, b) => a.startMs - b.startMs);
+          const newest = sorted[sorted.length - 1];
+          const segmentKey = newest.id || `${newest.startMs}-${newest.text}`;
+
+          // Only trigger a new 3-second popup when a truly new segment appears
+          if (segmentKey !== lastShownKeyRef.current) {
+            lastShownKeyRef.current = segmentKey;
+            showSubtitle(newest);
+          }
+        }
       } catch {
-        /* ignore transient errors */
+        /* ignore network errors during poll */
       }
     }
+
     poll();
-    const t = setInterval(poll, pollMs);
+    const interval = setInterval(poll, pollMs);
+
     return () => {
       active = false;
-      clearInterval(t);
+      clearInterval(interval);
     };
-  }, [sessionId, pollMs]);
+  }, [sessionId, pollMs, showSubtitle]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [segments.length]);
+  // If nothing to display, stay transparent and unobtrusive
+  if (!showPopup && !justEnabled) {
+    return null;
+  }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2">
-        <h2 className="text-sm font-semibold text-slate-700">Live transcript</h2>
-        <button
-          onClick={() => downloadTranscript(segments, jobTitle)}
-          disabled={segments.length === 0}
-          className="btn-ghost px-2 py-1 text-xs"
-          title="Download transcript (.txt)"
-        >
-          <Download className="h-3.5 w-3.5" /> Download
-        </button>
-      </div>
-      <div className="flex-1 space-y-2 overflow-y-auto px-4 py-3">
-        {segments.length === 0 ? (
-          <p className="pt-8 text-center text-sm text-slate-400">
-            Transcript will appear here as the conversation is captured…
+    <div className="flex flex-col items-center justify-center w-full select-none pointer-events-none transition-all duration-300 animate-in fade-in zoom-in-95">
+      {justEnabled && !showPopup ? (
+        <div className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/95 text-slate-800 text-xs font-semibold shadow-2xl border border-slate-200/90 backdrop-blur-md">
+          <Subtitles className="h-3.5 w-3.5 text-brand-600" />
+          <span>Subtitles Active (English)</span>
+        </div>
+      ) : showPopup && latestSegment ? (
+        <div className="relative group max-w-2xl px-4 py-2 sm:px-6 sm:py-2.5 rounded-xl bg-white/95 text-slate-900 text-center shadow-2xl border border-slate-200/90 backdrop-blur-md pointer-events-auto transition-all duration-200">
+          <p className="text-sm sm:text-base md:text-lg font-medium leading-relaxed tracking-wide text-slate-900">
+            <span
+              className={`font-bold mr-2 ${
+                latestSegment.speakerRole === "HR"
+                  ? "text-brand-600"
+                  : "text-emerald-600"
+              }`}
+            >
+              [{latestSegment.speakerRole === "HR" ? "Interviewer" : "Candidate"}]:
+            </span>
+            <span className="text-slate-800 font-semibold">{latestSegment.text}</span>
           </p>
-        ) : (
-          segments
-            .slice()
-            .sort((a, b) => a.startMs - b.startMs)
-            .map((s) => (
-              <div key={s.id} className="text-sm leading-relaxed">
-                <span className="mr-2 select-none font-mono text-xs text-slate-400">
-                  {clock(s.startMs)}
-                </span>
-                <span
-                  className={`mr-1.5 font-semibold ${
-                    s.speakerRole === "HR" ? "text-brand-600" : "text-candidate"
-                  }`}
-                >
-                  {s.speakerRole === "HR" ? "Interviewer" : "Candidate"}:
-                </span>
-                <span className="text-slate-700">{s.text}</span>
-              </div>
-            ))
-        )}
-        <div ref={bottomRef} />
-      </div>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="absolute -top-2.5 -right-2.5 h-6 w-6 rounded-full bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity border border-slate-200 shadow-md cursor-pointer"
+              title="Turn off subtitles"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
